@@ -1,4 +1,6 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, Request, Depends
+from app.auth import get_current_user
+from app.ratelimit import limiter
 from app.services.nlp_processor import AdvancedNLPProcessor
 from app.utils.parser import extract_text
 from app.utils.uploads import read_and_validate, UploadValidationError, ensure_uploads_enabled
@@ -8,7 +10,12 @@ processor = AdvancedNLPProcessor()
 
 
 @router.post("/parse")
-async def parse_resume(file: UploadFile = File(...)):
+@limiter.limit("10/minute")
+async def parse_resume(
+    request: Request,
+    file: UploadFile = File(...),
+    _user=Depends(get_current_user),
+):
     ensure_uploads_enabled()
     try:
         content = await read_and_validate(file)

@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form, Depends
 from pydantic import BaseModel
 from typing import Dict, Any
+
+from app.auth import get_current_user
 
 from app.services.analysis import run_analysis
 from app.services.semantic_matcher import SemanticMatcher
@@ -22,29 +24,30 @@ class MatchRequest(BaseModel):
 
 
 @router.post("/")
-async def calculate_match(request: MatchRequest):
+@limiter.limit("60/minute")
+async def calculate_match(request: Request, body: MatchRequest, _user=Depends(get_current_user)):
     """
     Score a match from already-parsed resume/job payloads.
     """
     try:
         resume_info = {
-            "name": request.resume_data.get("name", "Candidate"),
-            "raw_text": request.resume_data.get("raw_text", ""),
-            "skills": request.resume_data.get("skills_detected", []),
-            "experience_years": request.resume_data.get("expert_data", {})
+            "name": body.resume_data.get("name", "Candidate"),
+            "raw_text": body.resume_data.get("raw_text", ""),
+            "skills": body.resume_data.get("skills_detected", []),
+            "experience_years": body.resume_data.get("expert_data", {})
             .get("experience", {})
             .get("total_years"),
         }
         jd_info = {
-            "raw_text": request.job_data.get("raw_text", ""),
-            "required_skills": request.job_data.get("all_skills_flat", []),
-            "min_years_experience": request.job_data.get("min_years_experience") or 0,
+            "raw_text": body.job_data.get("raw_text", ""),
+            "required_skills": body.job_data.get("all_skills_flat", []),
+            "min_years_experience": body.job_data.get("min_years_experience") or 0,
         }
         match_result = matcher.score_candidate(resume_info, jd_info)
 
         feedback = assistant.generate_feedback(
-            resume_data=request.resume_data,
-            jd_data=request.job_data,
+            resume_data=body.resume_data,
+            jd_data=body.job_data,
             current_score=match_result["final_score"],
         )
 
@@ -75,7 +78,7 @@ async def calculate_match(request: MatchRequest):
                 {"tip": p["suggestion"], "impact": p["estimated_score_increase"]}
                 for p in feedback["improvement_plan"][:4]
             ],
-            "categorized_skills": request.job_data.get(
+            "categorized_skills": body.job_data.get(
                 "categorized_skills", {"domain": [], "tools": [], "soft": []}
             ),
             "matched_skills": matched_explicit,
@@ -91,6 +94,7 @@ async def unified_analyze_endpoint(
     request: Request,
     file: UploadFile = File(...),
     job_description: str = Form(...),
+    _user=Depends(get_current_user),
 ):
     """
     Unified pipeline: upload resume + paste JD -> full analysis in one call.

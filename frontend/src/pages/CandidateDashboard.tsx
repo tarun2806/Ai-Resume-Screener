@@ -4,10 +4,8 @@ import {
     TrendingUp, Lightbulb, Target, Award, ArrowRight,
     Cpu, BrainCircuit, Zap, Layers, BarChart3, ShieldCheck, Clock, Flame
 } from 'lucide-react';
-import axios from 'axios';
+import { api } from '../lib/api';
 import { usePublicConfig } from '../hooks/usePublicConfig';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1';
 
 /* ─── Score Ring (SVG) ─── */
 const ScoreRing = ({ score, size = 200 }: { score: number; size?: number }) => {
@@ -97,9 +95,7 @@ const CandidateDashboard = () => {
             formData.append('file', file);
             formData.append('job_description', jdText);
 
-            const response = await axios.post(`${API_BASE}/matches/analyze`, formData, {
-                headers: { 'Content-Type': 'multipart/form-data' }
-            });
+            const response = await api.post('/matches/analyze', formData);
 
             setResult(response.data);
         } catch (err: unknown) {

@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
-
-const API = 'http://localhost:8000/api/v1';
+import { loginViaUI, API } from './helpers';
 const JD = 'We need a Senior Software Engineer. Requirements: Python, FastAPI, SQL, 3+ years experience building backend services and REST APIs.';
 
 test.describe('Organization workflows', () => {
@@ -19,10 +18,7 @@ test.describe('Organization workflows', () => {
     });
     expect(job.ok()).toBeTruthy();
 
-    await page.goto('/');
-    await page.getByPlaceholder('Email address').fill(email);
-    await page.getByPlaceholder('Password (min 8 chars)').fill('password123');
-    await page.locator('form').getByRole('button', { name: 'Sign In' }).click();
+    await loginViaUI(page, email, 'password123');
     await expect(page.getByTestId('org-switcher')).toBeVisible({ timeout: 15_000 });
 
     await expect(page.getByText('OrgA Backend Role')).toBeVisible({ timeout: 15_000 });
