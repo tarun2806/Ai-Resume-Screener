@@ -1,14 +1,24 @@
 # AI ScreenX
 
-**AI ScreenX** is an AI-powered resume analysis, job-description matching and
-resume improvement platform. Upload your resume, compare it against a target
-job description, understand your weaknesses, improve your content in a live
-editor, preview the result and download a professionally formatted PDF.
+**AI Resume Analysis & Improvement Platform** — upload your resume, compare it
+against a target job description, understand your weaknesses, improve your
+content in a live editor, preview the result and download a professionally
+formatted PDF.
 
-> Match scores are **screening estimates to guide your own review** — not
-> hiring decisions and not predictions of job performance.
+> [!IMPORTANT]
+> **[Open AI ScreenX — Live Application](https://ai-resume-screener-a8br.vercel.app/)**
+>
+> This link opens the deployed application (frontend on Vercel, backend API
+> on Render). The deployed workflows are expected to mirror this repository
+> but have not all been independently re-verified end-to-end.
 
----
+Match scores are **screening estimates to guide your own review** — not hiring
+decisions and not predictions of job performance.
+
+## Screenshots
+
+No verified screenshots are committed to this repository yet. Add real
+captures of the dashboard, analysis result and resume builder here.
 
 ## Features
 
@@ -25,143 +35,129 @@ editor, preview the result and download a professionally formatted PDF.
   that aren't supported by your resume.
 - **Resume builder** — section editor (summary, skills, experience,
   projects, education, certifications) with live preview, reorder, templates,
-  undo and restore-original.
-- **PDF generation** — multiple professional templates, preview before
+  undo/redo and restore-original.
+- **PDF generation** — five professional templates, preview before
   download, ATS-friendly output with working hyperlinks.
 - **Authenticated workspace** — JWT accounts (applicant role), private
   resume library, analysis history, generated document versions, career
   profile and full account deletion.
 
----
+## How AI ScreenX works
+
+1. Register and log in.
+2. Create and maintain a career profile (optionally import from a resume).
+3. Upload and manage resumes in your private library.
+4. Paste or provide a job description.
+5. Analyze resume compatibility — review matched and missing skills,
+   evidence snippets, experience/education comparison and limitations.
+6. Review categorized weaknesses and grounded improvement suggestions.
+7. Edit the structured resume in the builder with live preview, undo/redo
+   and template choice.
+8. Generate, preview and download the improved resume PDF.
+9. Optionally analyze the updated resume again.
+
+## Technology stack
+
+- **Backend**: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, scikit-learn
+  (TF-IDF), python-docx, PyMuPDF, slowapi, boto3 (S3), stdlib-socket clamd
+  client.
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS, lucide icons,
+  axios.
+- **Data**: PostgreSQL in production (managed, e.g. Neon), SQLite for
+  dev/test; private S3-compatible object storage for files.
+- **Infra**: Vercel (frontend), Render (backend), Docker Compose for the
+  full local stack.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    UI["React SPA<br/>Vite + TS + Tailwind"] -->|"JWT /api/v1/*"| API["FastAPI"]
+    API --> DB[("PostgreSQL / SQLite")]
+    API --> OBJ["Private object storage<br/>S3 (prod) / local FS (dev)"]
+    API --> AV["clamd malware scan"]
+    API --> PDF["PyMuPDF PDF renderer"]
 ```
-React 19 + TS + Vite + Tailwind ──► FastAPI ──► PostgreSQL (prod) / SQLite (dev)
-        │                            │
-        │                            ├─ S3-compatible object storage (private bucket)
-        │                            └─ clamd INSTREAM malware scanning (optional/required)
-        └─ Nginx (docker) / Vercel (static) — /api reverse proxy or absolute API URL
+
+Full detail: [`docs/architecture.md`](docs/architecture.md).
+
+## Repository structure
+
+```
+.
+├── backend/    # FastAPI app, Alembic migrations, eval harness, tests
+├── frontend/   # React SPA (src/pages, src/components, src/lib/api.ts)
+├── docs/       # architecture, folder structure, models/artifacts, deployment
+├── data/       # LOCAL ONLY — manual test uploads/JDs (gitignored)
+├── backups/    # LOCAL ONLY — DB dumps (gitignored)
+├── render.yaml # Render backend blueprint
+├── vercel.json # Vercel frontend build + SPA rewrites
+└── docker-compose.yml # full local stack (Postgres + s3mock + ClamAV + api + frontend)
 ```
 
-- **Backend**: `backend/` — FastAPI, SQLAlchemy 2, Alembic migrations,
-  scikit-learn (TF-IDF), python-docx, PyMuPDF, slowapi rate limiting,
-  boto3 (S3), stdlib-socket clamd client.
-- **Frontend**: `frontend/` — React 19, TypeScript, Vite, Tailwind CSS,
-  lucide icons, axios.
-- **Deployment**: `render.yaml` (backend blueprint), `vercel.json` (frontend
-  SPA + rewrites), `docker-compose.yml` (full local production-like stack:
-  Postgres + s3mock + ClamAV + api + frontend), `Dockerfile`s.
+Complete map: [`docs/folder-structure.md`](docs/folder-structure.md).
 
----
+## ML & scoring architecture
 
-## How matching works (verified, not assumed)
+There are **no trained neural models in production** — no `.pkl`,
+`.joblib`, `.pt`, `.onnx`, SBERT or FAISS artifacts. The deterministic
+`scoring-v2` pipeline (`backend/app/services/` + `backend/app/ml/`):
 
-There are **no neural embeddings in the production path**. The pipeline is
-deterministic:
-
-1. **Parsing** (`app/services/resume_parser.py`): rule-based section
-   splitting; contact extraction (incl. international phone formats);
-   degree detection incl. abbreviations (B.S./M.S./B.A./M.A.); experience
-   estimated by merging date-range intervals (abutting roles counted once,
-   career gaps excluded).
-2. **Skill vocabulary** (`app/ml/skill_vocabulary.py`): ~150 canonical skills
-   with alias normalization; dedicated canonicals win over generic alias
-   claims (fixed alias-shadowing defect).
-3. **Ontology** (`app/ml/ontology.py`, `skill_taxonomy.py`): related-skill
-   expansion with explicit vs inferred weights — partial credit for adjacent
-   expertise.
-4. **JD analysis** (`app/ml/nlp_processor.py`): required vs preferred skills,
-   min-years regex, degree requirements.
-5. **Scoring** (`app/services/semantic_matcher.py`): TF-IDF (1–2 gram,
-   English stopwords) cosine via scikit-learn on full resume/JD text, plus
-   canonical skill overlap, ontology-related partial credit, experience fit,
-   education fit via a degree-level hierarchy (bachelor < master < phd;
-   master's satisfies bachelor's, not vice versa).
-
-**Versioned scoring** (`scoring-v2`, `app/config.py`):
+1. **Parsing** — rule-based section splitting; contact/degree/experience
+   extraction with career-gap-aware date merging.
+2. **Skill vocabulary** — ~150 canonical skills with alias normalization.
+3. **Ontology** — related-skill expansion for explicit vs inferred credit.
+4. **JD analysis** — required vs preferred skills, min-years, degree needs.
+5. **Scoring** — TF-IDF cosine (vectorizer fitted per comparison) + skill
+   overlap + ontology partial credit + experience fit + education fit.
 
 | Component | Weight |
 |---|---|
 | Skill overlap | 0.45 |
-| Semantic similarity (TF-IDF) | 0.15 |
 | Experience fit | 0.20 |
 | Education fit | 0.15 |
+| Semantic similarity (TF-IDF) | 0.15 |
 | Preferred skills | 0.05 |
 
-`SCORING_WEIGHTS` env JSON can override weights; `SCORING_VERSION` is emitted
-in every result for provenance. Rollback = revert the constants.
+`SCORING_VERSION` is emitted in every result; `SCORING_WEIGHTS` env JSON can
+override weights. Details:
+[`docs/model-and-artifact-management.md`](docs/model-and-artifact-management.md).
 
-> Note: the legacy SBERT/faiss modules (`matching_engine.py`,
-> `vector_store.py`) were removed — they were never imported and their
-> dependencies (sentence-transformers, faiss) are not installed. The
-> production path is the deterministic TF-IDF pipeline described above.
-> `eval/run_evaluation.py` remains as an optional benchmark comparing
-> semantic-similarity strategies (`--tfidf-only` runs without SBERT).
+## Model & artifact storage
 
----
+- Uploads and generated PDFs live in **private object storage** (local FS in
+  dev, S3-compatible bucket in prod) under opaque server-generated keys —
+  never committed, never publicly URL-accessible.
+- Evaluation code, the synthetic dataset and benchmark reports live in
+  `backend/eval/` and **are** committed (zero real personal data).
+- Runtime artifacts (`backend/data/`, `data/`, `backups/`, `*.db`,
+  `node_modules/`, `dist/`) are gitignored.
 
-## Privacy & retention
+## Prerequisites
 
-- **Account data is private**: every resume, analysis and generated document
-  is scoped to its owner; cross-user access returns 404.
-- **Originals are immutable**: uploaded resume bytes are never modified;
-  every edit/export creates a new `UserResumeDocument` row.
-- **Account deletion** (`DELETE /api/v1/applicant/account`) removes the user
-  and all associated rows and storage objects.
-- **Orphaned-object GC**: storage objects with no DB reference (crash
-  leftovers, failed deletes — including files orphaned by removed
-  features) are swept opportunistically on resume uploads, interval-guarded
-  by `GC_SWEEP_INTERVAL_SECONDS`; objects younger than 24h are never
-  eligible.
-- Deleting a record removes it from storage and the database; provider-level
-  backups are separate — see "Data retention vs. provider backups" below.
+- Python 3.12 + `pip` (backend)
+- Node.js 20+ + `npm` (frontend)
+- Docker + Docker Compose (optional, full stack)
+- `clamd` reachable for upload scanning in production-like setups
+  (compose provides one)
 
----
-
-## Evaluation
-
-`backend/eval/` contains a documented synthetic ground-truth dataset
-(resumes + JDs + labels, zero real personal data) and `run_eval.py`, which
-reports parser field accuracy, skill P/R/F1, matching P@K/R@K/NDCG@K,
-fairness probes (name/contact/demographic-text deltas), and determinism —
-output to `eval/reports/*.json`. See `backend/eval/README.md`.
-
----
-
-## Local setup
+## Local installation
 
 ### Backend
 
 ```bash
 cd backend
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # fill in values
+pip install -r requirements-dev.lock   # runtime + test deps (pinned)
+cp .env.example .env                   # fill in values
 alembic upgrade head
 uvicorn main:app --reload --port 8000
 ```
 
-For reproducible installs (what CI and Docker use), install the pinned
-lockfiles instead — they resolve every transitive dependency for
-Python 3.12:
-
-```bash
-pip install -r requirements-dev.lock   # runtime + test deps
-# production-equivalent: pip install -r requirements.lock
-```
-
-`requirements.txt` / `requirements-dev.txt` hold minimum-version floors;
-the `*.lock` files are generated from them. To update dependencies, edit
-the floors, then regenerate:
-
-```bash
-uv pip compile requirements.txt      --python-version 3.12 -o requirements.lock
-uv pip compile requirements-dev.txt  --python-version 3.12 -o requirements-dev.lock
-```
-
-CI runs `pip-audit` against both lockfiles on every push and fails on any
-known vulnerability.
+`requirements.txt`/`requirements-dev.txt` hold minimum-version floors; the
+`*.lock` files are fully pinned (what CI and Docker install). Regenerate
+with `uv pip compile` — see `backend/eval/README.md` siblings and the lock
+header comments.
 
 ### Frontend
 
@@ -171,150 +167,119 @@ npm install
 VITE_API_BASE_URL=http://localhost:8000/api/v1 npm run dev   # port 5173
 ```
 
-### Full production-like stack (Docker)
+### Docker (full stack)
 
 ```bash
-cp .env.example .env   # root file for compose: POSTGRES_PASSWORD, JWT_SECRET, ...
+cp backend/.env.example .env   # create a root .env for compose from the backend template
 docker compose up -d --build
 # frontend → http://localhost:8090 (nginx proxies /api → api:8000)
 ```
 
-Includes Postgres 16, s3mock (S3 API), ClamAV, migrations, API, frontend.
-`CLAMAV_REQUIRED=true` in compose — uploads fail closed if clamd is down.
+Includes Postgres 16, s3mock, ClamAV, migrations, API and frontend.
+`CLAMAV_REQUIRED=true` — uploads fail closed if clamd is down.
 
----
+## Environment configuration
+
+All backend variables are documented in [`backend/.env.example`](backend/.env.example)
+— never commit real `.env` files. Highlights:
+
+- `DATABASE_URL`, `JWT_SECRET` (≥32 chars), `ALLOWED_ORIGINS` (exact origins)
+- `STORAGE_BACKEND` (`local` dev / `s3` prod) + `S3_*`/`AWS_*` credentials
+- `CLAMAV_HOST`/`CLAMAV_PORT`, `CLAMAV_REQUIRED=true` in production
+- `UPLOADS_ENABLED`, `MAX_UPLOAD_MB`, `MAX_REQUEST_BYTES`, `MAX_JD_CHARS`
+- `RATE_LIMIT_*`, `RATE_LIMIT_STORAGE_URI` (Redis for multi-instance)
+- `SCORING_WEIGHTS` (optional JSON override)
+
+Frontend: single build-time variable `VITE_API_BASE_URL` (mandatory for
+production builds — `vite.config.ts` fails without it).
+
+## Running the backend
+
+```bash
+cd backend && uvicorn main:app --reload --port 8000
+# API → http://localhost:8000 · docs → /docs (disabled in production)
+```
+
+## Running the frontend
+
+```bash
+cd frontend && VITE_API_BASE_URL=http://localhost:8000/api/v1 npm run dev
+# app → http://localhost:5173
+```
+
+## Docker setup
+
+See "Docker (full stack)" above. `backend/Dockerfile` (Python 3.12-slim,
+pinned lockfile) and `frontend/Dockerfile` (node build → nginx serve with
+`/api` proxy) are production-ready; `docker compose config` validates the
+stack.
+
+## Testing & evaluation
+
+```bash
+cd backend && pytest tests -q                 # backend suite
+cd backend && python -m eval.run_eval         # matching/parsing benchmark
+cd frontend && npm run lint && npm run build  # lint + typecheck + bundle
+cd frontend && npx playwright test            # e2e (spins isolated servers)
+```
+
+E2E specs in `frontend/e2e/` cover landing/auth UI, the full applicant
+journey (register → upload → analyze → builder → PDF → delete) and auth
+isolation. Evaluation details: `backend/eval/README.md` and
+`docs/model-and-artifact-management.md`.
 
 ## Deployment
 
-- **Backend → Render**: see `render.yaml` blueprint (Python runtime,
-  `uvicorn main:app`, health check `/health`, `RUN_MIGRATIONS_ON_START=true`
-  for single instance). Required env: `DATABASE_URL` (Postgres/Neon),
-  `JWT_SECRET` (≥32 chars), `ALLOWED_ORIGINS` (exact frontend origin),
-  `STORAGE_BACKEND=s3` + bucket credentials, `CLAMAV_HOST`/`CLAMAV_PORT`.
-- **Frontend → Vercel**: `vercel.json` builds `frontend/` and rewrites all
-  routes to `index.html` (SPA). Set `VITE_API_BASE_URL` to the absolute
-  backend URL at build time. The built bundle must not contain `localhost`
-  URLs — verified.
-- **Uploads decision**: `UPLOADS_ENABLED=true` exposes resume uploads.
-  Only enable with a reachable clamd (`CLAMAV_REQUIRED=true`) or accept
-  unscanned uploads — see `render.yaml` notes.
-- **Rate limiting at scale**: single-instance deployments can leave
-  `RATE_LIMIT_STORAGE_URI` empty (per-process memory). For multiple API
-  replicas, set `RATE_LIMIT_STORAGE_URI=redis://<host>:6379/0` — counters
-  are then shared. If Redis is unreachable the limiter degrades to
-  per-process limits (still enforced, logged) until it recovers.
+- **Backend → Render** (`render.yaml`): `uvicorn main:app`, `/health`
+  check, `RUN_MIGRATIONS_ON_START=true` on a single instance.
+- **Frontend → Vercel** (`vercel.json`): builds `frontend/dist`, SPA
+  rewrites; set `VITE_API_BASE_URL` at build time.
+- Full checklist, env table and smoke tests:
+  [`docs/deployment.md`](docs/deployment.md).
 
-### Production release checklist
+## Security & privacy
 
-Verify each item against the *deployed* environment before enabling
-`UPLOADS_ENABLED=true`:
+- JWT auth on all workspace routes; per-user resource isolation (404 on
+  cross-user access); PBKDF2 password hashing.
+- Mandatory ClamAV INSTREAM scanning — uploads fail closed (503) when the
+  scanner is unreachable in production.
+- Upload validation: extension/MIME/magic bytes, size caps, request-size
+  cap, JD length cap.
+- Rate limiting (slowapi; Redis backend for multi-instance).
+- Private object storage, opaque keys, authenticated downloads only — no
+  public resume URLs.
+- Original uploads immutable; generated documents are versioned rows.
+- Account deletion removes all user rows and storage objects; orphaned
+  storage objects are GC-swept (`GC_SWEEP_INTERVAL_SECONDS`).
+- Sanitized `audit_events`; security headers; CORS explicit origins.
 
-- [ ] `DATABASE_URL` → managed Postgres; `alembic upgrade head` applied;
-      provider backups enabled (see retention note below).
-- [ ] `JWT_SECRET` ≥32 chars, `ALLOWED_ORIGINS` = exact frontend origin.
-- [ ] Object storage bucket is **private** (no public ACL/policy),
-      encryption enabled, credentials scoped to the bucket.
-- [ ] `CLAMAV_HOST`/`CLAMAV_PORT` reachable; `CLAMAV_REQUIRED=true`.
-- [ ] `RATE_LIMIT_STORAGE_URI` set when running >1 API replica.
-- [ ] `GET /health` → `{"status":"ok"}` with `database: ok`.
-- [ ] Applicant E2E on the live URL: register → upload → analyze → edit →
-      PDF → download → delete; cross-user isolation; account deletion.
-- [ ] `pip-audit` CI green on the locked dependencies.
+## Current limitations
 
-### Data retention vs. provider backups (honest note)
-
-The application's retention deletes DB rows and storage objects on account
-deletion and via the orphaned-object sweep. **Provider-level backups are
-separate**: Postgres snapshots/WAL archives and S3 versioning may retain
-deleted data for the provider's backup window (e.g. Render/Neon daily
-backups, S3 versioned deletes). Configure backup retention to match your
-privacy policy — the app-level deletion does not shorten provider backup
-windows. For S3, enable a lifecycle rule expiring noncurrent versions and
-delete markers so "deleted" resumes actually disappear.
-
----
-
-## API overview
-
-| Surface | Auth | Notes |
-|---|---|---|
-| `POST /api/v1/auth/register`, `POST /auth/login`, `GET /auth/me` | —/JWT | applicant accounts (role forced to `applicant`) |
-| `GET/PUT /api/v1/profile` | JWT | career profile |
-| `POST /api/v1/applicant/resumes`, `GET /resumes[/{id}]`, `PATCH/DELETE /resumes/{id}`, `GET /resumes/{id}/download` | JWT | private resume library |
-| `POST /api/v1/applicant/analyses`, `GET /analyses[/{id}]`, `DELETE /analyses/{id}` | JWT | JD-vs-resume analyses (scoring-v2 snapshots) |
-| `POST /api/v1/applicant/resume/parse`, `POST /resume/suggestions` | JWT | structured parse + improvement suggestions |
-| `POST/GET /api/v1/applicant/documents`, `GET /documents/{id}[/download]`, `DELETE /documents/{id}` | JWT | generated/edited resume versions + PDFs |
-| `DELETE /api/v1/applicant/account` | JWT | delete account and all data |
-| `/health` | — | liveness + deep health (DB check) |
-
-Interactive docs: `/docs` (disabled in production).
-
----
-
-## Security posture
-
-- Rate limits on upload/analysis endpoints (configurable:
-  `RATE_LIMIT_PUBLIC_READ/WRITE`).
-- Request size cap (`MAX_REQUEST_BYTES`, default 10 MB → 413), JD length cap
-  (`MAX_JD_CHARS`, default 50k), upload type/size/magic-byte validation.
-- Malware scanning via clamd INSTREAM; `CLAMAV_REQUIRED=true` fails closed.
-  Uploads are never enabled without scanning in production.
-- Security headers: nosniff, DENY frame, Referrer-Policy, `no-store` on
-  `/api/`, HSTS in production.
-- CORS: explicit origins only, no credentials, no wildcards in production
-  (startup validation fails closed).
-- JWT: ≥32-char secret required in production; password hashing PBKDF2;
-  docs disabled in prod.
-- No raw SQL — SQLAlchemy ORM throughout; storage keys are opaque
-  server-generated; resume filenames sanitized for Content-Disposition.
-- Dependency floors pinned for known-vulnerable packages; CI installs
-  `requirements*.lock` (fully pinned, Python 3.12) and runs `pip-audit`
-  on every push — see "Local setup" for regenerating locks.
-
----
-
-## Database notes
-
-The schema contains only the applicant product's tables: `users`,
-`user_profiles`, `user_resumes`, `user_analyses`,
-`user_resume_documents`, `auth_tokens`, `audit_events`. Tables from the
-earlier recruitment/anonymous iterations were dropped by migration
-`d4e5f6a7b8c9` — that migration is destructive and irreversible; deploy it
-only after confirming no historical data must be retained (take a backup
-first).
-
----
-
-## Testing
-
-```bash
-cd backend && pytest tests -q          # backend suite
-cd frontend && npm run lint && npm run build
-cd frontend && npx playwright test     # e2e (needs backend :8000 + vite :5173)
-cd backend && python -m eval.run_eval  # matching/parsing benchmark report
-```
-
-E2E specs live in `frontend/e2e/`; they cover the landing page, auth,
-the full applicant journey (register → upload → analyze → builder → PDF →
-delete) and auth isolation.
-
----
-
-## Limitations (honest list)
-
-- **No neural embeddings** — semantic matching is TF-IDF cosine; it captures
-  vocabulary overlap, not deep semantics. Scores saturate; treat as a
-  screening aid.
-- **Eval set is small/synthetic** — metrics prove regression-freedom, not
+- **No neural embeddings** — TF-IDF cosine captures vocabulary overlap,
+  not deep semantics; scores saturate. Treat as a screening aid.
+- **Eval set is small/synthetic** — proves regression-freedom, not
   production accuracy on diverse real resumes.
-- **Matching is deterministic text analysis** — unusual formatting, scanned
-  PDFs without text layer, or non-English resumes degrade extraction
-  (confidence score reflects this).
+- **Text-layer PDFs/DOCX only** — scanned PDFs without a text layer and
+  non-English resumes degrade extraction (confidence score reflects this).
 - **Missing evidence ≠ missing skill** — analysis reports what the resume
   shows; it cannot prove an applicant lacks a requirement.
-- **In-memory rate-limit storage** — limits reset on restart and don't share
-  across instances; use `RATE_LIMIT_STORAGE_URI` (Redis) when scaling.
+- **In-memory rate limits** — reset on restart, per-instance unless
+  `RATE_LIMIT_STORAGE_URI` is set.
 - **Free-tier Render sleeps** — cold starts ~30-60s.
+
+## Contributing
+
+1. Fork and branch (`git checkout -b feature/…`).
+2. Keep changes scoped; run `pytest`, `npm run lint`, `npm run build`
+   and `npx playwright test` before submitting.
+3. Do not weaken security defaults (`CLAMAV_REQUIRED`, upload validation,
+   CORS, JWT requirements) to make tests pass.
+4. Do not commit secrets, user uploads, generated PDFs, local DBs or
+   runtime artifacts — see `.gitignore`.
+5. Database changes require an Alembic migration; do not rely on
+   `create_all` for schema changes.
+6. Open a PR describing the change, verification performed and any
+   scoring/auth implications.
 
 ## License
 

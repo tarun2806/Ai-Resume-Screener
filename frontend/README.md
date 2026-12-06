@@ -1,73 +1,62 @@
-# React + TypeScript + Vite
+# AI ScreenX — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript + Vite + Tailwind CSS single-page application: the
+applicant-facing UI for resume analysis, improvement suggestions and PDF
+export. It talks only to the FastAPI backend — see the
+[root README](../README.md) for full project setup.
 
-Currently, two official plugins are available:
+## Responsibilities
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- Landing page, registration/login (JWT in `sessionStorage`), password
+  reset and email-verification flows.
+- Workspace pages: Dashboard, Resume Analysis, Resume Builder (live
+  section editor + preview), My Resumes, Document versions, Career
+  Profile, Settings (incl. account deletion).
+- Typed API client (`src/lib/api.ts`) — all `/api/v1/*` calls live here.
 
-## React Compiler
+## Source layout
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+src/
+├── App.tsx            # routing: landing → auth → workspace pages
+├── lib/api.ts         # typed Axios client + token store
+├── hooks/             # usePublicConfig (uploads/scanner status)
+├── components/        # LandingPage, AnalysisResult, ResumeBuilder, ScannerStatusNote
+├── pages/             # AuthPage, Dashboard, Analysis, Resumes, Editor,
+│                      # Documents, Profile, Settings
+└── index.css          # Tailwind entry (imported by main.tsx)
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Install & run
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+VITE_API_BASE_URL=http://localhost:8000/api/v1 npm run dev   # http://localhost:5173
 ```
+
+`VITE_API_BASE_URL` is **required** for production builds — `vite.config.ts`
+fails the build without it and rejects `localhost` values. It must point at
+the backend's `/api/v1` base (absolute URL, or `/api/v1` behind a same-origin
+proxy such as the docker `nginx.conf`).
+
+## Scripts
+
+```bash
+npm run dev        # Vite dev server
+npm run lint       # ESLint
+npm run build      # tsc -b && vite build → dist/
+npx playwright test  # e2e (config spins isolated API :8001 + web :5174)
+```
+
+## Testing
+
+Playwright specs live in `e2e/` (fixtures include generated `.docx`
+uploads). `playwright.config.ts` starts its own backend (`backend/`, port
+8001, SQLite test DB) and this dev server (port 5174) — no manual servers
+needed. CI runs the same suite on every push.
+
+## Deployment
+
+Built by Vercel per `vercel.json` at the repo root (`npm install` →
+`npm run build` → serve `dist/` with SPA rewrites). Set
+`VITE_API_BASE_URL` in the Vercel project env vars.
