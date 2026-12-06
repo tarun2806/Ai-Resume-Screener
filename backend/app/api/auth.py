@@ -6,22 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import create_token, get_current_user, hash_password, verify_password
 from app.services.audit import record as audit_record
-from app.db import OrgMembership, Organization, User, get_db
+from app.db import User, get_db
 from app.ratelimit import limiter
-
-def _provision_personal_org(db: Session, user: User) -> None:
-    """Recruiters get a personal organization with owner membership so they
-    can create org-scoped jobs immediately. Candidates stay global."""
-    if user.role != "recruiter":
-        return
-    org = Organization(name=f"{user.name or user.email}'s Organization")
-    db.add(org)
-    db.flush()
-    db.add(OrgMembership(org_id=org.id, user_id=user.id, role="owner"))
-    audit_record(db, action="org_created", actor=user, organization_id=org.id,
-                 resource_type="organization", resource_id=org.id,
-                 metadata={"name": org.name, "auto_provisioned": True})
-
 
 router = APIRouter()
 
@@ -30,7 +16,6 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=1, max_length=255)
-    role: str = Field(default="candidate", pattern="^(candidate|recruiter)$")
 
 
 class LoginRequest(BaseModel):
@@ -59,11 +44,10 @@ async def register(request: Request, body: RegisterRequest, db: Session = Depend
         email=email,
         password_hash=hash_password(body.password),
         name=body.name.strip(),
-        role=body.role,
+        role="applicant",
     )
     db.add(user)
     db.flush()
-    _provision_personal_org(db, user)
     audit_record(db, action="user_registered", actor=user,
                  resource_type="user", resource_id=user.id,
                  metadata={"role": user.role})

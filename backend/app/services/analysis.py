@@ -72,7 +72,7 @@ def extract_required_degree(jd_text: str) -> Optional[str]:
 
 def match_verdict(score: float) -> str:
     """Display category for a match score. These are screening labels,
-    never hiring decisions or predictions of candidate success."""
+    never hiring decisions or predictions of applicant success."""
     if score >= 85:
         return "High Match"
     if score >= 70:
@@ -186,7 +186,7 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
         for s in matched_explicit[:12]
     ]
 
-    # Extraction limitations — disclosed to recruiters, never hidden
+    # Extraction limitations — disclosed to the applicant, never hidden
     limitations = []
     if len(raw_resume.split()) < 100:
         limitations.append("Very short resume text — extraction confidence is limited.")
@@ -195,7 +195,7 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
     if not resume_data.get("skills_detected"):
         limitations.append("No skills detected in resume text.")
     limitations.append("Skills are matched by canonical name/alias; equivalent-but-differently-named skills may be undercounted.")
-    limitations.append("Score is a screening aid only — it does not reject candidates automatically.")
+    limitations.append("Score is a screening aid only — it is not a hiring decision.")
 
     # Confidence: based on how much signal we actually extracted
     signals = sum([
@@ -261,6 +261,6 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
             "Skill overlap measured on canonical skill names; ontology-related skills earn 0.4 partial credit (never full equivalence).",
             "Semantic relevance uses TF-IDF cosine similarity between resume and job description text.",
             "Experience fit compares detected years of experience against the stated requirement.",
-            "Scores are screening aids for recruiter review — no candidate is auto-rejected.",
+            "Scores are screening aids for your own review — they are not hiring decisions.",
         ],
     }

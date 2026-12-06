@@ -60,7 +60,7 @@ class CareerAssistant:
         if "No education found" in resume_data.get("education", ""):
             improvement_plan.append({
                 "type": "Structure Improvement",
-                "suggestion": "Add a clear 'Education' section. Recruiters and AI systems look for your academic background as part of the total candidate evaluation.",
+                "suggestion": "Add a clear 'Education' section. Reviewers and screening systems look for your academic background as part of the overall evaluation.",
                 "estimated_score_increase": "+5%"
             })
 

@@ -80,7 +80,7 @@ async def read_and_validate(file) -> bytes:
 
 
 def ensure_uploads_enabled() -> None:
-    """Reject uploads when UPLOADS_ENABLED=false (public demo mode).
+    """Reject uploads when UPLOADS_ENABLED=false.
     Raises fastapi.HTTPException 403."""
     from fastapi import HTTPException
     from app.config import settings
@@ -88,5 +88,5 @@ def ensure_uploads_enabled() -> None:
     if not settings.uploads_enabled:
         raise HTTPException(
             status_code=403,
-            detail="Resume uploads are disabled on this public demo deployment",
+            detail="Resume uploads are disabled in this deployment",
         )

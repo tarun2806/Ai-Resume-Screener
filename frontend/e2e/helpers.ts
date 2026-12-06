@@ -1,30 +1,64 @@
-import type { Page, APIRequestContext } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import path from 'path';
+import fs from 'fs';
 
-export const API = 'http://127.0.0.1:8000/api/v1';
-export const ANON_HEADER = 'X-Anon-Session';
+// Dedicated e2e backend spawned by playwright.config webServer (isolated DB).
+export const API = process.env.E2E_API_URL || 'http://127.0.0.1:8001/api/v1';
+export const RESUME_FIXTURE = path.join(import.meta.dirname, 'fixtures', 'strong.docx');
 
 export const TEST_JD =
   'We need a Senior Backend Engineer. Requirements: Python, FastAPI, PostgreSQL, ' +
   'Docker, REST API, 3+ years experience building backend services.';
 
-/** Create an anonymous public session; returns the X-Anon-Session token. */
-export async function createAnonSession(request: APIRequestContext): Promise<string> {
-  const res = await request.post(`${API}/public/sessions`);
-  if (!res.ok()) throw new Error(`session create failed: ${res.status()}`);
-  return (await res.json()).token as string;
+let counter = 0;
+export function uniqueEmail(tag = 'u'): string {
+  counter += 1;
+  return `${tag}${Date.now().toString(36)}${counter}@example.com`;
 }
 
-/** Headers for authenticated anonymous public API calls. */
-export function anonHeaders(token: string) {
-  return { [ANON_HEADER]: token };
+export interface TestUser {
+  email: string;
+  password: string;
+  name: string;
+  token: string;
+  id: number;
 }
 
-/**
- * Authenticate the page as a JWT user by injecting the token into
- * localStorage. The public UI intentionally exposes no login/signup,
- * so authenticated e2e flows set the session directly.
- */
-export async function loginWithToken(page: Page, token: string) {
-  await page.addInitScript((t) => localStorage.setItem('aiscreenx_token', t), token);
-  await page.goto('/');
+export async function registerUser(
+  request: APIRequestContext,
+  opts: { email?: string; password?: string; name?: string } = {},
+): Promise<TestUser> {
+  const email = opts.email ?? uniqueEmail('u');
+  const password = opts.password ?? 'e2e-password-123';
+  const name = opts.name ?? 'E2E User';
+  const res = await request.post(`${API}/auth/register`, {
+    data: { email, password, name },
+  });
+  if (!res.ok()) throw new Error(`register failed: ${res.status()} ${await res.text()}`);
+  const body = await res.json();
+  return { email, password, name, token: body.token as string, id: body.user.id as number };
+}
+
+export function authHeaders(token: string) {
+  return { Authorization: `Bearer ${token}` };
+}
+
+export async function uploadResume(
+  request: APIRequestContext,
+  token: string,
+  fixture: string = RESUME_FIXTURE,
+): Promise<{ id: number; filename: string }> {
+  const res = await request.post(`${API}/applicant/resumes`, {
+    headers: authHeaders(token),
+    multipart: {
+      file: {
+        name: 'strong.docx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer: fs.readFileSync(fixture),
+      },
+    },
+    timeout: 90_000,
+  });
+  if (!res.ok()) throw new Error(`resume upload failed: ${res.status()} ${await res.text()}`);
+  return res.json();
 }

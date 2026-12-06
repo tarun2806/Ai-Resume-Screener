@@ -10,7 +10,7 @@ import json
 import logging
 
 from app.db import AuditEvent, utcnow
-from app.request_context import org_id_var, request_id_var, user_email_var, user_id_var
+from app.request_context import request_id_var, user_email_var, user_id_var
 
 log = logging.getLogger("ai-screenx.audit")
 
@@ -37,7 +37,7 @@ def _sanitize_meta(metadata: dict | None) -> str:
     return out
 
 
-def record(db, *, action: str, actor=None, organization_id=None,
+def record(db, *, action: str, actor=None,
            resource_type: str = "", resource_id="",
            outcome: str = "success", metadata: dict | None = None) -> AuditEvent:
     """Append an audit event. Best-effort: never raises into request path."""
@@ -48,10 +48,7 @@ def record(db, *, action: str, actor=None, organization_id=None,
         else:
             actor_id = getattr(actor, "id", None)
             actor_email = getattr(actor, "email", "") or ""
-        if organization_id is None:
-            organization_id = org_id_var.get()
         ev = AuditEvent(
-            organization_id=organization_id,
             actor_id=actor_id,
             actor_email=actor_email[:255],
             action=action[:60],

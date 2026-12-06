@@ -15,6 +15,17 @@ from app.ml.skill_vocabulary import canonical_skill
 
 _MAX_SKILL_PROMPTS = 3
 
+# Issue taxonomy (spec §5): every suggestion is categorized so the UI can
+# distinguish missing information, weak presentation, missing evidence and
+# qualification gaps — and ranked by importance.
+CATEGORIES = ("missing_information", "weak_presentation",
+              "missing_evidence", "qualification_gap")
+SEVERITIES = ("high", "medium", "low")
+
+
+def _meta(category: str, severity: str) -> Dict[str, str]:
+    return {"category": category, "severity": severity}
+
 
 def _bullet_relevance(bullet: str, jd_terms: List[str]) -> int:
     low = bullet.lower()
@@ -35,6 +46,7 @@ def _reorder_bullets(entry: Dict[str, Any], jd_terms: List[str]) -> Optional[Dic
         return None
     return {
         "kind": "reorder_bullets",
+        **_meta("weak_presentation", "low"),
         "section": "experience",
         "field_path": f"experience[].bullets",
         "entry_title": entry.get("title") or "",
@@ -72,6 +84,7 @@ def _draft_summary(document: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     sentence += " (Draft generated from your resume's detected details — review and edit before use.)"
     return {
         "kind": "draft_summary",
+        **_meta("weak_presentation", "medium"),
         "section": "summary",
         "field_path": "summary",
         "original": "",
@@ -94,6 +107,7 @@ def _skill_prompts(analysis: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         canon = canonical_skill(skill) or skill
         out.append({
             "kind": "add_content_prompt",
+            **_meta("missing_evidence", "high"),
             "section": "experience",
             "field_path": "",
             "skill": canon,
@@ -120,6 +134,7 @@ def _quantify_prompts(document: Dict[str, Any]) -> List[Dict[str, Any]]:
                 continue
             out.append({
                 "kind": "quantify_prompt",
+                **_meta("missing_evidence", "medium"),
                 "section": "experience",
                 "field_path": f"experience[{i}].bullets[{j}]",
                 "original": b,
@@ -146,8 +161,10 @@ def _section_prompts(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     for sec in document.get("incomplete_sections") or []:
         if sec not in labels:
             continue
+        severity = "high" if sec in ("experience", "education") else "medium"
         out.append({
             "kind": "section_completion",
+            **_meta("missing_information", severity),
             "section": sec,
             "field_path": sec,
             "original": "",

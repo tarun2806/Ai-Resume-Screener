@@ -13,13 +13,9 @@ configure_logging()
 log = logging.getLogger("ai-screenx")
 
 # Import Routers
-from app.api.resumes import router as resumes_router
-from app.api.jobs import router as jobs_router
-from app.api.matches import router as matches_router
 from app.api.auth import router as auth_router
-from app.api.ats import router as ats_router
-from app.api.orgs import router as orgs_router
-from app.api.public import router as public_router
+from app.api.profile import router as profile_router
+from app.api.applicant import router as applicant_router
 from app.config import settings
 from app.db import init_db
 
@@ -44,42 +40,15 @@ def _run_migrations_on_start() -> None:
 
 _run_migrations_on_start()
 
-from app.services.processing import ensure_worker_started
-ensure_worker_started()
-
 settings.validate_production()
 
 
-def _seed_admin():
-    """Create an admin user from env vars if provided and none exists."""
-    admin_email = settings.admin_email
-    admin_password = settings.admin_password
-    if not admin_email or not admin_password:
-        return
-    from app.db import SessionLocal, User
-    from app.auth import hash_password
-
-    db = SessionLocal()
-    try:
-        if not db.query(User).filter(User.email == admin_email.lower()).first():
-            db.add(User(
-                email=admin_email.lower(),
-                password_hash=hash_password(admin_password),
-                name="Admin",
-                role="admin",
-            ))
-            db.commit()
-    finally:
-        db.close()
-
-
-_seed_admin()
 
 # Initialize FastAPI App
 app = FastAPI(
-    title="AI ScreenX | Advanced AI Resume Screener",
-    description="A production-ready NLP system for explainable resume-job matching using a deterministic skill ontology and TF-IDF semantic similarity.",
-    version="2.0.0",
+    title="AI ScreenX | AI Resume Analysis & Improvement",
+    description="AI-powered resume analysis against job descriptions, resume improvement suggestions, and professional PDF generation.",
+    version="3.0.0",
     docs_url=None if settings.is_production else "/api/docs",
     redoc_url=None if settings.is_production else "/api/redoc",
     openapi_url=None if settings.is_production else "/api/openapi.json",
@@ -237,13 +206,9 @@ async def general_exception_handler(request: Request, exc: Exception):
     )
 
 # 🛣 Routes
-app.include_router(resumes_router, prefix="/api/v1/resumes", tags=["Resumes"])
-app.include_router(jobs_router, prefix="/api/v1/jobs", tags=["Jobs"])
-app.include_router(matches_router, prefix="/api/v1/matches", tags=["Matching Engine"])
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["Auth"])
-app.include_router(ats_router, prefix="/api/v1/ats", tags=["ATS"])
-app.include_router(orgs_router, prefix="/api/v1", tags=["Organizations"])
-app.include_router(public_router, prefix="/api/v1", tags=["Public"])
+app.include_router(profile_router, prefix="/api/v1", tags=["Profile"])
+app.include_router(applicant_router, tags=["Applicant"])
 
 @app.get("/", tags=["Health"])
 async def health_check():

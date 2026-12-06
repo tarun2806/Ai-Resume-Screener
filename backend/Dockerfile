@@ -1,4 +1,4 @@
-# AI ScreenX API / worker image
+# AI ScreenX API image
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -22,5 +22,4 @@ USER appuser
 
 EXPOSE 8000
 
-# Default: API server. Worker service overrides with: python -m app.worker
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]

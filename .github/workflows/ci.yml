@@ -27,7 +27,6 @@ jobs:
       - name: Tests with coverage
         env:
           RATE_LIMIT_ENABLED: "false"
-          WORKER_ENABLED: "false"
           DATABASE_URL: sqlite:////tmp/aiscreenx_ci.db
           JWT_SECRET: ci-test-secret-not-for-production
         run: >
@@ -116,10 +115,8 @@ jobs:
           DATABASE_URL: sqlite:////tmp/aiscreenx_e2e.db
           JWT_SECRET: e2e-test-secret-not-for-production
           STORAGE_DIR: /tmp/aiscreenx_e2e_storage
-          WORKER_ENABLED: "false"
           RATE_LIMIT_PUBLIC_READ: 10000/minute
           RATE_LIMIT_PUBLIC_WRITE: 1000/minute
-          RATE_LIMIT_DEMO: 1000/minute
         run: |
           nohup uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/uvicorn.log 2>&1 &
           for i in $(seq 1 30); do
@@ -175,7 +172,7 @@ jobs:
         run: |
           echo "Deploy to your platform here. Required order:"
           echo "1. run migrations: alembic upgrade head"
-          echo "2. rollout api + worker"
+          echo "2. rollout api"
           echo "3. smoke test /health"
       - name: Smoke test
         run: curl -fsS "${{ secrets.DEPLOY_URL }}/health" || echo "configure DEPLOY_URL secret"

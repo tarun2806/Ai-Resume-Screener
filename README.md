@@ -1,48 +1,36 @@
 # AI ScreenX
 
-**AI ScreenX** is an open-source AI resume screening and job-description
-matching platform with a public, no-signup screening tool, a read-only
-recruiter screening preview using sample data, and an authenticated
-multi-tenant workspace. Every match score is explainable:
-scores decompose into inspectable weighted components backed by evidence
-extracted from the actual documents.
+**AI ScreenX** is an AI-powered resume analysis, job-description matching and
+resume improvement platform. Upload your resume, compare it against a target
+job description, understand your weaknesses, improve your content in a live
+editor, preview the result and download a professionally formatted PDF.
 
-> Matching scores are **screening estimates for human review** — not hiring
-> decisions and not predictions of job performance.
+> Match scores are **screening estimates to guide your own review** — not
+> hiring decisions and not predictions of job performance.
 
 ---
 
 ## Features
 
-### Public product surface (no account required)
-
-- **Anonymous resume screening** — upload a PDF/DOCX resume (≤ 5 MB), paste a
-  job description, get an instant weighted match score with skill breakdown,
-  evidence snippets, experience/education comparison, and improvement tips.
-- **Isolated anonymous sessions** — opaque bearer tokens (`X-Anon-Session`),
-  SHA-256-hashed server-side, 30-day expiry, per-session data isolation,
-  instant revocation and one-click deletion of all session data.
-- **Optional consent-based learning** — visitors can separately consent to
-  contribute *de-identified* match features (never resume text, names, emails,
-  or filenames) for `resume_parsing` and `job_matching` purposes. Declining
-  has zero effect on results; withdrawal removes contributions from future
-  datasets.
-- **Recruiter screening preview** — sample job descriptions and
-  AI-screened candidates scored live by the real engine. GET-only by
-  construction; no write routes.
-- **Automatic retention** — a worker sweeps expired/revoked anonymous sessions
-  (DB rows + stored files) on an interval; admins can trigger a manual purge.
-
-### Authenticated workspace (recruiter / candidate / admin)
-
-- JWT auth (PBKDF2 password hashing), role-based access, multi-tenant
-  organizations with membership checks.
-- Recruiter dashboard: job creation, resume upload (sync + async queue),
-  ranked candidate lists, comparison view, score-breakdown drill-down,
-  analytics, CSV export, audit events.
-- Candidate portal: profile, job browsing, applications.
-- Async processing queue with worker heartbeats, structured JSON logging,
-  audit log, `/health` + `/metrics` endpoints.
+- **Resume analysis** — upload a PDF/DOCX resume (≤ 5 MB), paste a job
+  description, get a weighted compatibility score with skill breakdown,
+  matched/missing requirements, experience and education comparison,
+  evidence snippets, extraction status and scoring limitations.
+- **Issue detection** — weaknesses categorized by importance (missing
+  information, weak presentation, missing evidence, qualification gaps),
+  without claiming skills the resume doesn't support.
+- **AI improvement suggestions** — reviewable, editable suggestions for the
+  professional summary, skills, experience, projects, education and more.
+  Nothing is invented: no degrees, employers, skills, projects or metrics
+  that aren't supported by your resume.
+- **Resume builder** — section editor (summary, skills, experience,
+  projects, education, certifications) with live preview, reorder, templates,
+  undo and restore-original.
+- **PDF generation** — multiple professional templates, preview before
+  download, ATS-friendly output with working hyperlinks.
+- **Authenticated workspace** — JWT accounts (applicant role), private
+  resume library, analysis history, generated document versions, career
+  profile and full account deletion.
 
 ---
 
@@ -52,8 +40,7 @@ extracted from the actual documents.
 React 19 + TS + Vite + Tailwind ──► FastAPI ──► PostgreSQL (prod) / SQLite (dev)
         │                            │
         │                            ├─ S3-compatible object storage (private bucket)
-        │                            ├─ clamd INSTREAM malware scanning (optional/required)
-        │                            └─ embedded or standalone processing worker
+        │                            └─ clamd INSTREAM malware scanning (optional/required)
         └─ Nginx (docker) / Vercel (static) — /api reverse proxy or absolute API URL
 ```
 
@@ -61,10 +48,10 @@ React 19 + TS + Vite + Tailwind ──► FastAPI ──► PostgreSQL (prod) / 
   scikit-learn (TF-IDF), python-docx, PyMuPDF, slowapi rate limiting,
   boto3 (S3), stdlib-socket clamd client.
 - **Frontend**: `frontend/` — React 19, TypeScript, Vite, Tailwind CSS,
-  lucide icons, axios, recharts, framer-motion.
+  lucide icons, axios.
 - **Deployment**: `render.yaml` (backend blueprint), `vercel.json` (frontend
   SPA + rewrites), `docker-compose.yml` (full local production-like stack:
-  Postgres + s3mock + ClamAV + api + worker + frontend), `Dockerfile`s.
+  Postgres + s3mock + ClamAV + api + frontend), `Dockerfile`s.
 
 ---
 
@@ -103,8 +90,7 @@ deterministic:
 | Preferred skills | 0.05 |
 
 `SCORING_WEIGHTS` env JSON can override weights; `SCORING_VERSION` is emitted
-in every result and learning-contribution record for provenance. Rollback =
-revert the constants.
+in every result for provenance. Rollback = revert the constants.
 
 > Note: the legacy SBERT/faiss modules (`matching_engine.py`,
 > `vector_store.py`) were removed — they were never imported and their
@@ -115,22 +101,21 @@ revert the constants.
 
 ---
 
-## Privacy, retention & consent
+## Privacy & retention
 
-- Anonymous sessions: 30-day TTL, token hashed at rest, revocation deletes
-  all session data (DB rows + storage objects).
-- Retention sweeper runs inside the worker loop (interval
-  `ANON_SWEEP_INTERVAL_SECONDS`, default 300s); admin endpoint
-  `POST /api/v1/ats/admin/maintenance/purge-anonymous` for manual/cron use.
-- Learning contributions store **only de-identified features** — detected
-  skills, experience years, score components, booleans like `has_email`.
-  No raw resume text, names, emails, or filenames. Latest consent per
-  purpose wins; decline-after-grant revokes; withdrawal quarantines
-  contributions (`status=withdrawn`) and excludes them from dataset export.
-- Recruiter uploads can never become learning data — consent exists only on
-  the anonymous-session API.
-- Deleting a record removes it from future datasets; it cannot retroactively
-  reverse influence on any model already trained on prior exports.
+- **Account data is private**: every resume, analysis and generated document
+  is scoped to its owner; cross-user access returns 404.
+- **Originals are immutable**: uploaded resume bytes are never modified;
+  every edit/export creates a new `UserResumeDocument` row.
+- **Account deletion** (`DELETE /api/v1/applicant/account`) removes the user
+  and all associated rows and storage objects.
+- **Orphaned-object GC**: storage objects with no DB reference (crash
+  leftovers, failed deletes — including files orphaned by removed
+  features) are swept opportunistically on resume uploads, interval-guarded
+  by `GC_SWEEP_INTERVAL_SECONDS`; objects younger than 24h are never
+  eligible.
+- Deleting a record removes it from storage and the database; provider-level
+  backups are separate — see "Data retention vs. provider backups" below.
 
 ---
 
@@ -194,9 +179,8 @@ docker compose up -d --build
 # frontend → http://localhost:8090 (nginx proxies /api → api:8000)
 ```
 
-Includes Postgres 16, s3mock (S3 API), ClamAV, migrations, API, worker,
-frontend. `CLAMAV_REQUIRED=true` in compose — uploads fail closed if clamd
-is down.
+Includes Postgres 16, s3mock (S3 API), ClamAV, migrations, API, frontend.
+`CLAMAV_REQUIRED=true` in compose — uploads fail closed if clamd is down.
 
 ---
 
@@ -206,14 +190,14 @@ is down.
   `uvicorn main:app`, health check `/health`, `RUN_MIGRATIONS_ON_START=true`
   for single instance). Required env: `DATABASE_URL` (Postgres/Neon),
   `JWT_SECRET` (≥32 chars), `ALLOWED_ORIGINS` (exact frontend origin),
-  `STORAGE_BACKEND=s3` + bucket credentials, optionally `CLAMAV_HOST`.
+  `STORAGE_BACKEND=s3` + bucket credentials, `CLAMAV_HOST`/`CLAMAV_PORT`.
 - **Frontend → Vercel**: `vercel.json` builds `frontend/` and rewrites all
   routes to `index.html` (SPA). Set `VITE_API_BASE_URL` to the absolute
   backend URL at build time. The built bundle must not contain `localhost`
   URLs — verified.
-- **Uploads decision**: `UPLOADS_ENABLED=true` exposes the public screening
-  feature. Only enable with a reachable clamd (`CLAMAV_REQUIRED=true`) or
-  accept unscanned uploads — see `render.yaml` notes.
+- **Uploads decision**: `UPLOADS_ENABLED=true` exposes resume uploads.
+  Only enable with a reachable clamd (`CLAMAV_REQUIRED=true`) or accept
+  unscanned uploads — see `render.yaml` notes.
 - **Rate limiting at scale**: single-instance deployments can leave
   `RATE_LIMIT_STORAGE_URI` empty (per-process memory). For multiple API
   replicas, set `RATE_LIMIT_STORAGE_URI=redis://<host>:6379/0` — counters
@@ -232,25 +216,21 @@ Verify each item against the *deployed* environment before enabling
       encryption enabled, credentials scoped to the bucket.
 - [ ] `CLAMAV_HOST`/`CLAMAV_PORT` reachable; `CLAMAV_REQUIRED=true`.
 - [ ] `RATE_LIMIT_STORAGE_URI` set when running >1 API replica.
-- [ ] `WORKER_ENABLED=true` on exactly one service (or a dedicated
-      `python -m app.worker` process); retention sweeps also run
-      opportunistically on session creation when no worker is active.
 - [ ] `GET /health` → `{"status":"ok"}` with `database: ok`.
-- [ ] Anonymous screening E2E on the live URL: upload → score → delete →
-      404; cross-session isolation; preview read-only; consent decline/grant/
-      withdraw.
+- [ ] Applicant E2E on the live URL: register → upload → analyze → edit →
+      PDF → download → delete; cross-user isolation; account deletion.
 - [ ] `pip-audit` CI green on the locked dependencies.
 
 ### Data retention vs. provider backups (honest note)
 
-The application's 30-day anonymous retention deletes DB rows and storage
-objects on schedule. **Provider-level backups are separate**: Postgres
-snapshots/WAL archives and S3 versioning may retain deleted data for the
-provider's backup window (e.g. Render/Neon daily backups, S3 versioned
-deletes). Configure backup retention to match your privacy policy —
-the app-level 30-day guarantee does not shorten provider backup windows.
-For S3, enable a lifecycle rule expiring noncurrent versions and delete
-markers so "deleted" resumes actually disappear.
+The application's retention deletes DB rows and storage objects on account
+deletion and via the orphaned-object sweep. **Provider-level backups are
+separate**: Postgres snapshots/WAL archives and S3 versioning may retain
+deleted data for the provider's backup window (e.g. Render/Neon daily
+backups, S3 versioned deletes). Configure backup retention to match your
+privacy policy — the app-level deletion does not shorten provider backup
+windows. For S3, enable a lifecycle rule expiring noncurrent versions and
+delete markers so "deleted" resumes actually disappear.
 
 ---
 
@@ -258,18 +238,14 @@ markers so "deleted" resumes actually disappear.
 
 | Surface | Auth | Notes |
 |---|---|---|
-| `POST /api/v1/public/sessions` | — | create anonymous session (rate-limited) |
-| `POST /api/v1/public/screenings` | anon token | multipart resume + JD → score |
-| `GET/DELETE /api/v1/public/screenings[/{id}]` | anon token | own session only (404 cross-session) |
-| `POST /api/v1/public/sessions/revoke` | anon token | delete all session data |
-| `GET/POST /api/v1/public/consents`, `GET/DELETE /api/v1/public/contributions` | anon token | learning consent lifecycle |
-| `GET /api/v1/public/demo/*` | — | read-only sample screening data (GET only) |
-| `POST /api/v1/auth/register|login`, `GET /auth/me` | —/JWT | accounts |
-| `/api/v1/ats/*` | JWT + roles | jobs, candidates, uploads, analytics, export |
-| `/api/v1/ats/admin/*` | admin JWT | users, orgs, learning dataset, maintenance |
-| `/api/v1/orgs/*` | JWT + membership | multi-tenant org management |
+| `POST /api/v1/auth/register`, `POST /auth/login`, `GET /auth/me` | —/JWT | applicant accounts (role forced to `applicant`) |
+| `GET/PUT /api/v1/profile` | JWT | career profile |
+| `POST /api/v1/applicant/resumes`, `GET /resumes[/{id}]`, `PATCH/DELETE /resumes/{id}`, `GET /resumes/{id}/download` | JWT | private resume library |
+| `POST /api/v1/applicant/analyses`, `GET /analyses[/{id}]`, `DELETE /analyses/{id}` | JWT | JD-vs-resume analyses (scoring-v2 snapshots) |
+| `POST /api/v1/applicant/resume/parse`, `POST /resume/suggestions` | JWT | structured parse + improvement suggestions |
+| `POST/GET /api/v1/applicant/documents`, `GET /documents/{id}[/download]`, `DELETE /documents/{id}` | JWT | generated/edited resume versions + PDFs |
+| `DELETE /api/v1/applicant/account` | JWT | delete account and all data |
 | `/health` | — | liveness + deep health (DB check) |
-| `/api/v1/ats/admin/metrics` | admin JWT | operational metrics (pool, queue, storage) |
 
 Interactive docs: `/docs` (disabled in production).
 
@@ -277,16 +253,18 @@ Interactive docs: `/docs` (disabled in production).
 
 ## Security posture
 
-- Rate limits on all public endpoints (configurable:
-  `RATE_LIMIT_PUBLIC_READ/WRITE`, `RATE_LIMIT_DEMO`); per-session caps.
+- Rate limits on upload/analysis endpoints (configurable:
+  `RATE_LIMIT_PUBLIC_READ/WRITE`).
 - Request size cap (`MAX_REQUEST_BYTES`, default 10 MB → 413), JD length cap
   (`MAX_JD_CHARS`, default 50k), upload type/size/magic-byte validation.
 - Malware scanning via clamd INSTREAM; `CLAMAV_REQUIRED=true` fails closed.
+  Uploads are never enabled without scanning in production.
 - Security headers: nosniff, DENY frame, Referrer-Policy, `no-store` on
   `/api/`, HSTS in production.
 - CORS: explicit origins only, no credentials, no wildcards in production
   (startup validation fails closed).
-- JWT: ≥32-char secret required in production; docs disabled in prod.
+- JWT: ≥32-char secret required in production; password hashing PBKDF2;
+  docs disabled in prod.
 - No raw SQL — SQLAlchemy ORM throughout; storage keys are opaque
   server-generated; resume filenames sanitized for Content-Disposition.
 - Dependency floors pinned for known-vulnerable packages; CI installs
@@ -295,19 +273,30 @@ Interactive docs: `/docs` (disabled in production).
 
 ---
 
+## Database notes
+
+The schema contains only the applicant product's tables: `users`,
+`user_profiles`, `user_resumes`, `user_analyses`,
+`user_resume_documents`, `auth_tokens`, `audit_events`. Tables from the
+earlier recruitment/anonymous iterations were dropped by migration
+`d4e5f6a7b8c9` — that migration is destructive and irreversible; deploy it
+only after confirming no historical data must be retained (take a backup
+first).
+
+---
+
 ## Testing
 
 ```bash
-cd backend && pytest tests -q          # 219 tests
+cd backend && pytest tests -q          # backend suite
 cd frontend && npm run lint && npm run build
-cd frontend && npx playwright test     # 17 e2e (needs backend :8000 + vite :5173)
+cd frontend && npx playwright test     # e2e (needs backend :8000 + vite :5173)
 cd backend && python -m eval.run_eval  # matching/parsing benchmark report
 ```
 
-E2E specs live in `frontend/e2e/`; they cover the public landing, visitor
-journey scenarios (isolation, deletion, preview restrictions, consent), and
-authenticated recruiter/org workflows. Authenticated e2e injects JWTs via
-`localStorage` because the public UI intentionally exposes no login.
+E2E specs live in `frontend/e2e/`; they cover the landing page, auth,
+the full applicant journey (register → upload → analyze → builder → PDF →
+delete) and auth isolation.
 
 ---
 
@@ -321,16 +310,11 @@ authenticated recruiter/org workflows. Authenticated e2e injects JWTs via
 - **Matching is deterministic text analysis** — unusual formatting, scanned
   PDFs without text layer, or non-English resumes degrade extraction
   (confidence score reflects this).
-- **No automatic hiring decisions** — verdicts are labels for human review.
+- **Missing evidence ≠ missing skill** — analysis reports what the resume
+  shows; it cannot prove an applicant lacks a requirement.
 - **In-memory rate-limit storage** — limits reset on restart and don't share
   across instances; use `RATE_LIMIT_STORAGE_URI` (Redis) when scaling.
-- **Consent dataset is export-only** — no model is trained on contributions
-  yet; withdrawal can't reverse influence on already-trained models.
-- **Free-tier Render sleeps** — cold starts ~30-60s; retention sweep only
-  runs while awake (use the admin purge endpoint via cron for guarantees).
-- **Auth UI not publicly exposed** — accounts are created via API; a sign-in
-  surface can be re-added deliberately if self-service recruiter signup is
-  wanted.
+- **Free-tier Render sleeps** — cold starts ~30-60s.
 
 ## License
 

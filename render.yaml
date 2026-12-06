@@ -6,7 +6,7 @@
 # - Frontend deploys separately to Vercel; set VITE_API_BASE_URL to
 #   https://<this-service>.onrender.com/api/v1 at build time and set
 #   ALLOWED_ORIGINS below to the exact Vercel origin (CORS, no wildcard).
-# - UPLOADS_ENABLED gates the public anonymous screening feature. Per policy,
+# - UPLOADS_ENABLED gates all resume-upload endpoints. Per policy,
 #   uploads must NEVER run without mandatory malware scanning: only set
 #   UPLOADS_ENABLED="true" after CLAMAV_HOST points at a reachable clamd AND
 #   CLAMAV_REQUIRED="true" is set (fail closed — uploads are rejected with
@@ -21,9 +21,8 @@
 #   freshclam daemon updates daily.cld automatically; the volume persists
 #   them across deploys.
 # - plan: free spins down after inactivity; the first request after idle
-#   takes ~30-60s. Retention sweeps only run while the service is awake —
-#   for guaranteed cleanup also schedule POST /api/v1/ats/admin/maintenance/
-#   purge-anonymous via an external cron with an admin JWT.
+#   takes ~30-60s. Legacy anonymous-data retention sweeps run
+#   opportunistically on resume uploads while the service is awake.
 # - RUN_MIGRATIONS_ON_START is safe only for a single instance; for
 #   multi-instance deploys run `alembic upgrade head` as a release step.
 services:
@@ -46,10 +45,6 @@ services:
         sync: false # https://<your-app>.vercel.app (exact origin, no wildcard)
       - key: RUN_MIGRATIONS_ON_START
         value: "true" # single instance only — applies alembic upgrade head
-      - key: WORKER_ENABLED
-        value: "true" # embedded worker thread drains the DB queue
-      - key: WORKER_CONCURRENCY
-        value: "1"
       - key: STORAGE_BACKEND
         value: s3
       - key: S3_BUCKET
@@ -72,7 +67,3 @@ services:
         value: "15"
       - key: UPLOADS_ENABLED
         sync: false # "true" ONLY after clamd is reachable and EICAR rejection verified
-      - key: ADMIN_EMAIL
-        sync: false
-      - key: ADMIN_PASSWORD
-        sync: false

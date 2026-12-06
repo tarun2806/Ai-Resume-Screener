@@ -15,7 +15,6 @@ _tmpstore = tempfile.mkdtemp(prefix="hardc_")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmpdb.name}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["STORAGE_DIR"] = _tmpstore
-os.environ["WORKER_ENABLED"] = "false"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import FastAPI, Request
@@ -70,22 +69,24 @@ def _docx(text: str) -> bytes:
     return buf.getvalue()
 
 
-def _new_session() -> str:
-    r = client.post("/api/v1/public/sessions")
-    assert r.status_code == 201
-    return r.json()["token"]
+_TOKEN = None
 
 
-def _hdr(t: str) -> dict:
-    return {"X-Anon-Session": t}
+def _auth():
+    global _TOKEN
+    if _TOKEN is None:
+        r = client.post("/api/v1/auth/register", json={
+            "email": "hardc@t.com", "password": "password123", "name": "HC"})
+        assert r.status_code == 200, r.text
+        _TOKEN = r.json()["token"]
+    return {"Authorization": f"Bearer {_TOKEN}"}
 
 
-def _screen(t: str):
+def _upload():
     return client.post(
-        "/api/v1/public/screenings",
+        "/api/v1/applicant/resumes",
         files=[("file", ("alex.docx", _docx(RESUME), "application/octet-stream"))],
-        data={"job_description": JD},
-        headers=_hdr(t),
+        headers=_auth(),
     )
 
 
@@ -97,65 +98,68 @@ def _audit_actions() -> list[str]:
         db.close()
 
 
-# ---------- anonymous operational audit ----------
+# ---------- applicant operational audit ----------
 
-def test_audit_events_cover_anon_lifecycle():
-    token = _new_session()
-    assert "anon_session_created" in _audit_actions()
+def test_audit_events_cover_applicant_lifecycle():
+    r = client.post("/api/v1/auth/register", json={
+        "email": "audit-life@t.com", "password": "password123", "name": "AL"})
+    assert r.status_code == 200, r.text
+    tok = r.json()["token"]
+    auth = {"Authorization": f"Bearer {tok}"}
+    assert "user_registered" in _audit_actions()
 
-    r = _screen(token)
+    r = client.post("/api/v1/auth/login", json={
+        "email": "audit-life@t.com", "password": "password123"})
+    assert r.status_code == 200
+    assert "login_success" in _audit_actions()
+
+    r = client.post(
+        "/api/v1/applicant/resumes",
+        files=[("file", ("alex.docx", _docx(RESUME), "application/octet-stream"))],
+        headers=auth)
     assert r.status_code == 201, r.text
-    sid = r.json()["id"]
-    assert "anon_screening_completed" in _audit_actions()
+    rid = r.json()["id"]
+    assert "resume_uploaded" in _audit_actions()
 
-    # consent grant + withdrawal are audited
-    client.post("/api/v1/public/consents",
-                json={"purpose": "job_matching", "action": "grant"},
-                headers=_hdr(token))
-    assert "anon_consent_recorded" in _audit_actions()
+    r = client.post("/api/v1/applicant/analyses",
+                    data={"resume_id": str(rid), "job_description": JD},
+                    headers=auth)
+    assert r.status_code == 201, r.text
+    aid = r.json()["id"]
+    assert "analysis_completed" in _audit_actions()
 
-    assert client.delete(f"/api/v1/public/screenings/{sid}",
-                         headers=_hdr(token)).status_code == 200
-    assert "anon_screening_deleted" in _audit_actions()
+    assert client.delete(f"/api/v1/applicant/analyses/{aid}",
+                         headers=auth).status_code == 200
+    assert "analysis_deleted" in _audit_actions()
 
-    assert client.post("/api/v1/public/sessions/revoke",
-                       headers=_hdr(token)).status_code == 200
-    assert "anon_session_revoked" in _audit_actions()
+    assert client.delete(f"/api/v1/applicant/resumes/{rid}",
+                         headers=auth).status_code == 200
+    assert "resume_deleted" in _audit_actions()
 
 
-def test_audit_metadata_contains_no_pii_or_tokens():
-    token = _new_session()
-    _screen(token)
-    client.post("/api/v1/public/consents",
-                json={"purpose": "job_matching", "action": "grant"},
-                headers=_hdr(token))
+def test_audit_metadata_contains_no_pii_or_resume_text():
+    _upload()
     db = SessionLocal()
     try:
         rows = db.query(AuditEvent).filter(
-            AuditEvent.action.like("anon_%")).all()
-        assert rows, "expected anonymous audit events"
+            AuditEvent.action.in_([
+                "resume_uploaded", "analysis_completed", "resume_deleted",
+                "user_registered", "login_success"])).all()
+        assert rows, "expected applicant audit events"
         blob = " ".join((r.metadata_json or "") + " " + (r.actor_email or "")
                         for r in rows)
-        for secret in (token, RESUME.splitlines()[1], "alex.rivera@email.com",
+        for secret in (RESUME.splitlines()[1], "alex.rivera@email.com",
                        JD[:40]):
             assert secret not in blob
-        # raw session token must never appear anywhere in the audit trail
-        for r in db.query(AuditEvent).all():
-            assert token not in (r.metadata_json or "")
-            assert token not in (r.actor_email or "")
-            assert token not in (r.resource_id or "")
     finally:
         db.close()
 
 
-def test_screening_rejection_is_audited():
-    token = _new_session()
-    # invalid upload -> 400, no screening row, but the attempt is visible
+def test_upload_rejection_is_audited():
     r = client.post(
-        "/api/v1/public/screenings",
+        "/api/v1/applicant/resumes",
         files=[("file", ("bad.pdf", b"not a pdf", "application/octet-stream"))],
-        data={"job_description": JD},
-        headers=_hdr(token),
+        headers=_auth(),
     )
     assert r.status_code == 400
 

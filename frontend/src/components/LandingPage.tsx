@@ -1,12 +1,7 @@
-import { useState } from 'react';
 import {
   Sparkles, ArrowRight, Github, FileText, ShieldCheck, BrainCircuit,
-  Eye, AlertTriangle, Lock, Clock, Trash2, HeartHandshake, ListChecks,
-  ChevronRight, Scale,
+  AlertTriangle, Lock, ListChecks, ChevronRight, Scale, Wand2, User,
 } from 'lucide-react';
-import PublicScreening from './PublicScreening';
-import RecruiterDemo from './RecruiterDemo';
-import ResumeBuilder, { type BuilderSeed } from './ResumeBuilder';
 
 const GITHUB_URL = 'https://github.com/tarun2806/Ai-Resume-Screener';
 
@@ -34,24 +29,26 @@ function FeatureCard({ icon: Icon, title, body }: { icon: React.ElementType; tit
 
 const STEPS = [
   {
-    n: '01', icon: FileText,
-    title: 'Upload a resume',
-    body: 'PDF or DOCX, up to 5 MB. The document is parsed locally on our servers — your file is never sent to third-party AI services.',
+    n: '01', icon: User,
+    title: 'Create your account',
+    body: 'Sign up free, build your career profile, and upload your resumes to a private library.',
   },
   {
     n: '02', icon: ListChecks,
-    title: 'Paste the job description',
-    body: 'The engine extracts required and preferred skills, experience expectations, and education requirements from the posting.',
+    title: 'Analyse against a job',
+    body: 'Pick a saved resume, paste a target job description, and get a transparent compatibility score with evidence.',
   },
   {
-    n: '03', icon: Scale,
-    title: 'Get an explainable score',
-    body: 'A transparent weighted score across skill overlap, semantic similarity, experience, education, and preferred skills — with evidence and suggestions.',
+    n: '03', icon: Wand2,
+    title: 'Improve and export',
+    body: 'Review suggestions, edit your resume in the builder, and download a professionally formatted PDF.',
   },
 ];
 
-export default function LandingPage() {
-  const [builderSeed, setBuilderSeed] = useState<BuilderSeed | null>(null);
+export default function LandingPage({ onGetStarted, onLogin }: {
+  onGetStarted: () => void;
+  onLogin: () => void;
+}) {
   return (
     <div className="space-y-20">
       {/* ============ HERO ============ */}
@@ -66,29 +63,29 @@ export default function LandingPage() {
             <Sparkles className="w-3 h-3" /> OPEN SOURCE · EXPLAINABLE AI SCREENING
           </div>
           <h1 id="hero-heading" className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05]">
-            Screen resumes with{' '}
+            Improve your resume with{' '}
             <span className="bg-clip-text text-transparent bg-gradient-to-r from-cyan-300 via-cyan-400 to-violet-400">
               explainable AI
             </span>
           </h1>
           <p className="text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl mx-auto">
-            AI ScreenX is a free, open-source AI resume screening platform.
-            Upload a resume, provide a job description, and get a transparent
-            compatibility analysis — with the skills, evidence, and reasoning shown, not hidden.
+            AI ScreenX analyses your resume against a target job description,
+            shows exactly where you match and where you're missing evidence,
+            suggests truthful improvements, and exports a professional PDF.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-            <a
-              href="#screening"
+            <button
+              onClick={onGetStarted}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 text-sm font-bold text-white hover:opacity-90 transition-opacity shadow-lg shadow-cyan-500/20"
             >
-              Start Screening <ArrowRight className="w-4 h-4" />
-            </a>
-            <a
-              href="#recruiter-screening"
+              Get Started <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onLogin}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-sm font-bold text-slate-200 hover:bg-white/10 transition-colors"
             >
-              <Eye className="w-4 h-4 text-violet-400" /> Explore Recruiter Screening
-            </a>
+              Log In
+            </button>
             <a
               href={GITHUB_URL}
               target="_blank"
@@ -99,7 +96,7 @@ export default function LandingPage() {
             </a>
           </div>
           <p className="text-[11px] text-muted">
-            No account required · Anonymous session · Delete your data anytime
+            Free account required · Your data stays private · Delete everything anytime
           </p>
         </div>
       </section>
@@ -108,14 +105,14 @@ export default function LandingPage() {
       <section aria-label="Product features" className="space-y-6">
         <SectionHeading
           kicker="What it does"
-          title="Everything a modern screening workflow needs"
-          subtitle="Built on a real, self-hostable screening engine — the public tools below run the same explainable scoring used for recruiter workflows."
+          title="Everything you need to land the job"
+          subtitle="One private workspace for analysing, improving, and exporting your resume."
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger">
-          <FeatureCard icon={FileText} title="Resume parsing" body="Extracts contact info, skills, experience, and education from PDF and DOCX resumes using a deterministic parser with a canonical skill vocabulary." />
+          <FeatureCard icon={FileText} title="Resume library" body="Store multiple PDF and DOCX resumes, preview them, set a default, and pick the right one for each job." />
           <FeatureCard icon={Scale} title="Explainable scoring" body="Weighted skill overlap, semantic similarity, experience, education, and preferred-skill components — every point is traceable." />
-          <FeatureCard icon={BrainCircuit} title="Skill ontology" body="A curated taxonomy maps aliases and related skills (e.g. pandas → Python ecosystem) so matching isn't just string equality." />
-          <FeatureCard icon={ShieldCheck} title="Privacy first" body="Public screening runs in isolated anonymous sessions with automatic 30-day expiry and one-click deletion of everything." />
+          <FeatureCard icon={BrainCircuit} title="Skill ontology" body="A curated taxonomy maps aliases and related skills so matching isn't just string equality." />
+          <FeatureCard icon={ShieldCheck} title="Privacy first" body="Resumes live in private storage under your account, scanned for malware before parsing, deletable at any time." />
         </div>
       </section>
 
@@ -123,7 +120,7 @@ export default function LandingPage() {
       <section id="how-it-works" aria-label="How it works" className="space-y-6">
         <SectionHeading
           kicker="How it works"
-          title="Three steps to a transparent match score"
+          title="Three steps to a stronger resume"
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {STEPS.map((s) => (
@@ -139,33 +136,31 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ============ PRIVACY / LEARNING / LIMITATIONS ============ */}
+      {/* ============ TRUST ============ */}
       <section aria-label="Trust and transparency" className="space-y-6">
         <SectionHeading
           kicker="Trust & transparency"
-          title="What happens to your data"
+          title="Your data, your control"
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="glass-panel p-6 space-y-3">
             <div className="flex items-center gap-2 text-cyan-300">
-              <Lock className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Privacy & retention</h3>
+              <Lock className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Private by design</h3>
             </div>
             <ul className="space-y-2 text-xs text-slate-400 leading-relaxed">
-              <li className="flex gap-2"><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Anonymous sessions expire automatically after 30 days.</li>
-              <li className="flex gap-2"><Trash2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Delete a single screening or wipe your entire session instantly.</li>
-              <li className="flex gap-2"><ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Uploads are stored privately and never shared with recruiters or other visitors.</li>
+              <li className="flex gap-2">· Every resume, analysis, and generated PDF is owned by your account only.</li>
+              <li className="flex gap-2">· Uploads are malware-scanned before parsing and stored in private storage — never public URLs.</li>
+              <li className="flex gap-2">· Delete individual items or your entire account and all files are removed.</li>
             </ul>
           </div>
           <div className="glass-panel p-6 space-y-3">
             <div className="flex items-center gap-2 text-violet-300">
-              <HeartHandshake className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Optional learning contribution</h3>
+              <ShieldCheck className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Truthful suggestions only</h3>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Screening works fully without contributing anything. If you choose,
-              you can separately consent to share <em>de-identified</em> match
-              features (detected skills, experience length, score signals) to help
-              improve the engine — never your name, email, resume text, or filename.
-              You can withdraw at any time.
+              The improvement engine reorganises and rewords only what it verified
+              in your resume — it never invents degrees, employers, projects,
+              achievements, or numbers. Every suggestion is reviewable and editable.
             </p>
           </div>
           <div className="glass-panel p-6 space-y-3">
@@ -175,63 +170,26 @@ export default function LandingPage() {
             <p className="text-xs text-slate-400 leading-relaxed">
               Match scores are screening estimates, not hiring decisions or
               predictions of job performance. They reflect what could be extracted
-              from the documents — formatting, missing sections, or unusual layouts
-              can lower extraction confidence. Always review the underlying
-              evidence before acting on a score.
+              from the documents — formatting or unusual layouts can lower
+              extraction confidence. Always review the evidence.
             </p>
           </div>
         </div>
-      </section>
-
-      {/* ============ SCREENING TOOL ============ */}
-      <section id="screening" aria-label="Resume screening" className="space-y-6">
-        <SectionHeading
-          kicker="Try it now"
-          title="Resume–Job Match Analysis"
-          subtitle="Runs the real engine. Supported formats: PDF and DOCX up to 5 MB."
-        />
-        <PublicScreening
-          onImprove={(file, analysis, screeningId) =>
-            setBuilderSeed({ file, analysis, screeningId, nonce: Date.now() })}
-        />
-      </section>
-
-      {/* ============ RESUME IMPROVEMENT ============ */}
-      <section aria-label="Resume improvement and PDF export" className="space-y-6">
-        <SectionHeading
-          kicker="Improve your resume"
-          title="Edit, review suggestions, export a polished PDF"
-          subtitle="Every change is reviewable. The engine reorganizes and rewords only what it verified in your resume — it never invents experience, dates, or credentials."
-        />
-        <ResumeBuilder
-          seed={builderSeed}
-          onSeedConsumed={() => setBuilderSeed(null)}
-        />
-      </section>
-
-      {/* ============ RECRUITER SCREENING ============ */}
-      <section id="recruiter-screening" aria-label="Recruiter screening" className="space-y-6">
-        <SectionHeading
-          kicker="For recruiters"
-          title="Recruiter Screening"
-          subtitle="Explore how AI ScreenX evaluates candidate resumes against job requirements, compares match scores and supports informed shortlisting decisions."
-        />
-        <RecruiterDemo />
       </section>
 
       {/* ============ ABOUT ============ */}
       <section id="about" aria-label="About AI ScreenX" className="space-y-6">
         <SectionHeading
           kicker="About"
-          title="An open-source screening platform you can actually audit"
+          title="An open-source platform you can actually audit"
         />
         <div className="glass-panel p-6 sm:p-8 space-y-4 max-w-3xl">
           <p className="text-sm text-slate-300 leading-relaxed">
-            AI ScreenX is an open-source resume screening platform built around one
-            principle: <strong className="text-white">screening should be explainable</strong>.
+            AI ScreenX is an open-source resume analysis and improvement platform
+            built around one principle: <strong className="text-white">screening should be explainable</strong>.
             Every match score decomposes into inspectable components — skill overlap,
             semantic similarity, experience fit, education fit, and preferred skills —
-            and every claim links back to evidence extracted from the actual documents.
+            and every claim links back to evidence extracted from your actual resume.
           </p>
           <p className="text-sm text-slate-400 leading-relaxed">
             The matching engine is deterministic (TF-IDF semantic similarity over a

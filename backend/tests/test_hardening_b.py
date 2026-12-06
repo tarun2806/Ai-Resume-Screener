@@ -17,7 +17,6 @@ _tmpstore = tempfile.mkdtemp(prefix="hardb_")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmpdb.name}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["STORAGE_DIR"] = _tmpstore
-os.environ["WORKER_ENABLED"] = "false"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
@@ -50,16 +49,6 @@ def _docx(text: str = RESUME) -> bytes:
     buf = io.BytesIO()
     d.save(buf)
     return buf.getvalue()
-
-
-def _session() -> str:
-    r = client.post("/api/v1/public/sessions")
-    assert r.status_code == 201
-    return r.json()["token"]
-
-
-def _hdr(t: str) -> dict:
-    return {"X-Anon-Session": t}
 
 
 # ---------- request-size middleware: actual bytes, not Content-Length ----------
@@ -226,87 +215,69 @@ def test_docx_small_file_high_ratio_allowed(monkeypatch):
 
 # ---------- malware scan runs before parsing ----------
 
-def test_scan_precedes_parse_in_public_screening(monkeypatch):
+_TOKEN = None
+
+
+def _auth():
+    global _TOKEN
+    if _TOKEN is None:
+        r = client.post("/api/v1/auth/register", json={
+            "email": "hardb@t.com", "password": "password123", "name": "HB"})
+        assert r.status_code == 200, r.text
+        _TOKEN = r.json()["token"]
+    return {"Authorization": f"Bearer {_TOKEN}"}
+
+
+def test_scan_precedes_parse_in_resume_upload(monkeypatch):
     order = []
-    monkeypatch.setattr("app.api.public.scan_bytes",
+    monkeypatch.setattr("app.api.applicant.scan_bytes",
                         lambda b: order.append("scan") or "clean")
-    monkeypatch.setattr("app.api.public.extract_text",
+    monkeypatch.setattr("app.api.applicant.extract_text",
                         lambda b, f: order.append("parse") or RESUME)
-    token = _session()
     r = client.post(
-        "/api/v1/public/screenings",
+        "/api/v1/applicant/resumes",
         files=[("file", ("cv.docx", _docx(), "application/octet-stream"))],
-        data={"job_description": JD},
-        headers=_hdr(token))
+        headers=_auth())
     assert r.status_code == 201, r.text
     assert order[:2] == ["scan", "parse"]
 
 
-# ---------- authenticated ATS screening is parser-bounded ----------
+# ---------- authenticated applicant paths are parser-bounded ----------
 
-def _register(email, role="recruiter", password="password123"):
-    r = client.post("/api/v1/auth/register", json={
-        "email": email, "password": password, "name": email.split("@")[0],
-        "role": role})
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
-
-
-def test_screen_one_uses_bounded_parser_pool(monkeypatch):
-    """_screen_one must route through run_cpu_task (timeout + pool)."""
-    import app.api.ats as ats
+def test_upload_uses_bounded_parser_pool(monkeypatch):
+    """Resume upload must route parsing through run_cpu_task."""
+    import app.api.applicant as appi
     calls = []
 
     def fake_run(fn, *a, **k):
         calls.append(fn)
         return fn()
 
-    monkeypatch.setattr(ats, "run_cpu_task", fake_run)
-    job = type("J", (), {"description": JD})()
-    out = ats._screen_one(_docx(), "cv.docx", job)
+    monkeypatch.setattr(appi, "run_cpu_task", fake_run)
+    r = client.post(
+        "/api/v1/applicant/resumes",
+        files=[("file", ("cv2.docx", _docx(), "application/octet-stream"))],
+        headers=_auth())
+    assert r.status_code == 201, r.text
     assert calls, "run_cpu_task was not used"
-    assert out["_resume_text"]
 
 
-def test_bulk_screen_parser_timeout_is_per_file_error(monkeypatch):
-    import app.api.ats as ats
+def test_analysis_parser_timeout_returns_504(monkeypatch):
+    import app.api.applicant as appi
     from app.services.parser_guard import ParserTimeout
-    tok = _register("bulk-to@t.com", "recruiter")
-    auth = _auth(tok["token"])
-    job = client.post("/api/v1/ats/jobs", json={
-        "title": "Eng", "description": JD}, headers=auth).json()
+    # upload a resume first (unpatched path)
+    r = client.post(
+        "/api/v1/applicant/resumes",
+        files=[("file", ("cv3.docx", _docx(), "application/octet-stream"))],
+        headers=_auth())
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
 
     def boom(fn, *a, **k):
         raise ParserTimeout("Document processing timed out after 30s")
 
-    monkeypatch.setattr(ats, "run_cpu_task", boom)
-    r = client.post(f"/api/v1/ats/jobs/{job['id']}/screen",
-                    files=[("files", ("a.docx", _docx(), "application/octet-stream"))],
-                    headers=auth)
-    assert r.status_code == 200
-    data = r.json()
-    assert data["screened"] == 0
-    assert any("timed out" in e["error"] for e in data["errors"])
-
-
-def test_apply_parser_timeout_returns_504(monkeypatch):
-    import app.api.ats as ats
-    from app.services.parser_guard import ParserTimeout
-    rec = _register("apply-to@t.com", "recruiter")
-    cand = _register("apply-cand@t.com", "candidate")
-    auth_r = _auth(rec["token"])
-    job = client.post("/api/v1/ats/jobs", json={
-        "title": "Eng2", "description": JD}, headers=auth_r).json()
-
-    def boom(fn, *a, **k):
-        raise ParserTimeout("Document processing timed out after 30s")
-
-    monkeypatch.setattr(ats, "run_cpu_task", boom)
-    r = client.post(f"/api/v1/ats/jobs/{job['id']}/apply",
-                    files=[("file", ("a.docx", _docx(), "application/octet-stream"))],
-                    headers=_auth(cand["token"]))
+    monkeypatch.setattr(appi, "run_cpu_task", boom)
+    r = client.post("/api/v1/applicant/analyses",
+                    data={"resume_id": str(rid), "job_description": JD},
+                    headers=_auth())
     assert r.status_code == 504

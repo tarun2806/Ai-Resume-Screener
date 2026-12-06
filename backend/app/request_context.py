@@ -1,11 +1,10 @@
-"""Request-scoped context (correlation ID, actor, org) for logs + audit."""
+"""Request-scoped context (correlation ID, actor) for logs + audit."""
 import contextvars
 import uuid
 
 request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 user_id_var: contextvars.ContextVar[int | None] = contextvars.ContextVar("user_id", default=None)
 user_email_var: contextvars.ContextVar[str] = contextvars.ContextVar("user_email", default="")
-org_id_var: contextvars.ContextVar[int | None] = contextvars.ContextVar("org_id", default=None)
 
 
 def new_request_id() -> str:
@@ -21,7 +20,3 @@ def set_actor(user) -> None:
         return
     user_id_var.set(getattr(user, "id", None))
     user_email_var.set(getattr(user, "email", "") or "")
-
-
-def set_org(org_id) -> None:
-    org_id_var.set(org_id)

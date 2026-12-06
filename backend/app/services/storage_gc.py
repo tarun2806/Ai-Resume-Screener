@@ -1,6 +1,6 @@
 """Orphaned resume-object detection and cleanup.
 
-A storage object is an orphan when no Application or PublicScreening row
+A storage object is an orphan when no UserResume or UserResumeDocument row
 references its key (e.g. a DB delete succeeded while the object delete
 failed, or a crash between put() and commit()).
 
@@ -13,7 +13,7 @@ import time
 
 from sqlalchemy.orm import Session
 
-from app.db import Application, PublicScreening
+from app.db import UserResume, UserResumeDocument
 from app.services.storage import get_storage
 
 log = logging.getLogger(__name__)
@@ -21,9 +21,9 @@ log = logging.getLogger(__name__)
 
 def referenced_keys(db: Session) -> set[str]:
     keys = set()
-    for model in (Application, PublicScreening):
-        for (k,) in db.query(model.resume_storage_key).filter(
-                model.resume_storage_key != ""):
+    for model in (UserResume, UserResumeDocument):
+        for (k,) in db.query(model.storage_key).filter(
+                model.storage_key != ""):
             keys.add(k)
     return keys
 

@@ -1,8 +1,7 @@
 """In-process operational metrics (counters + latency buckets).
 
 Single-process scope: resets on restart, which is acceptable for the
-current deployment model. Values feed the admin-only /ats/admin/metrics
-endpoint; nothing here is exposed publicly.
+current deployment model. Nothing here is exposed via an API endpoint.
 """
 import threading
 import time

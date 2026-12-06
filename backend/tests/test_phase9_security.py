@@ -1,8 +1,8 @@
 """Phase 9: application security & abuse-prevention tests.
 
 Covers rate limiting (enabled at runtime), request-size guards, security
-headers, authorization boundaries (admin/org/IDOR), input safety, and
-abuse scenarios. Runs with RATE_LIMIT_ENABLED=false by default; the
+headers, authorization boundaries (auth/IDOR), input safety, and abuse
+scenarios. Runs with RATE_LIMIT_ENABLED=false by default; the
 rate-limit test enables the limiter explicitly and restores state.
 """
 import io
@@ -15,7 +15,6 @@ _tmpstore = tempfile.mkdtemp(prefix="sec9_")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmpdb.name}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["STORAGE_DIR"] = _tmpstore
-os.environ["WORKER_ENABLED"] = "false"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
@@ -50,23 +49,19 @@ def _docx(text: str = RESUME) -> bytes:
     return buf.getvalue()
 
 
-def _session() -> str:
-    r = client.post("/api/v1/public/sessions")
-    assert r.status_code == 201
-    return r.json()["token"]
-
-
-def _hdr(t: str) -> dict:
-    return {"X-Anon-Session": t}
-
-
-def _register(email: str, role: str = "recruiter") -> dict:
-    client.post("/api/v1/auth/register", json={
-        "email": email, "password": "password123", "name": "T", "role": role})
-    r = client.post("/api/v1/auth/login",
-                    json={"email": email, "password": "password123"})
+def _register(email: str) -> dict:
+    r = client.post("/api/v1/auth/register", json={
+        "email": email, "password": "password123", "name": "T"})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def _upload(auth: dict, name: str = "cv.docx") -> dict:
+    r = client.post("/api/v1/applicant/resumes",
+                    files=[("file", (name, _docx(), "application/octet-stream"))],
+                    headers=auth)
+    assert r.status_code == 201, r.text
+    return r.json()
 
 
 # ---------- request-size guards ----------
@@ -79,12 +74,12 @@ def test_oversized_declared_body_rejected_413(monkeypatch):
 
 
 def test_oversized_job_description_rejected():
-    token = _session()
-    r = client.post(
-        "/api/v1/public/screenings",
-        files=[("file", ("cv.docx", _docx(), "application/octet-stream"))],
-        data={"job_description": "x" * (settings.max_jd_chars + 1)},
-        headers=_hdr(token))
+    auth = _register("jd-big@t.com")
+    resume = _upload(auth)
+    r = client.post("/api/v1/applicant/analyses",
+                    data={"resume_id": str(resume["id"]),
+                          "job_description": "x" * (settings.max_jd_chars + 1)},
+                    headers=auth)
     assert r.status_code == 413
 
 
@@ -99,123 +94,133 @@ def test_security_headers_on_api():
 
 # ---------- authorization boundaries ----------
 
-def test_admin_endpoints_require_admin():
-    assert client.get("/api/v1/ats/admin/users").status_code == 401
-    cand = _register("cand-sec@test.com", role="candidate")
-    for path in ("/api/v1/ats/admin/users", "/api/v1/ats/admin/metrics",
-                 "/api/v1/ats/admin/learning/dataset"):
-        assert client.get(path, headers=cand).status_code == 403, path
-    rec = _register("rec-sec@test.com", role="recruiter")
-    assert client.get("/api/v1/ats/admin/users", headers=rec).status_code == 403
+def test_protected_routes_reject_unauthenticated():
+    for method, path in (
+        ("get", "/api/v1/profile"),
+        ("get", "/api/v1/applicant/resumes"),
+        ("get", "/api/v1/applicant/analyses"),
+        ("get", "/api/v1/applicant/documents"),
+        ("post", "/api/v1/applicant/resumes"),
+        ("post", "/api/v1/applicant/analyses"),
+        ("post", "/api/v1/applicant/documents"),
+    ):
+        r = getattr(client, method)(path)
+        assert r.status_code == 401, (method, path, r.status_code)
 
 
-def test_candidate_cannot_create_job():
-    cand = _register("cand-job@test.com", role="candidate")
-    r = client.post("/api/v1/ats/jobs",
-                    json={"title": "X", "description": JD * 3},
-                    headers=cand)
-    assert r.status_code == 403
-
-
-def test_org_idor_cross_tenant():
-    ra = _register("org-a@test.com")
-    rb = _register("org-b@test.com")
-    org = client.post("/api/v1/orgs", json={"name": "OrgA"}, headers=ra)
-    assert org.status_code in (200, 201), org.text
-    org_id = org.json().get("id") or org.json().get("organization", {}).get("id")
-    r = client.get(f"/api/v1/orgs/{org_id}", headers=rb)
-    assert r.status_code in (403, 404)
-
-
-def test_anon_token_rejected_on_admin():
-    token = _session()
-    r = client.get("/api/v1/ats/admin/users", headers=_hdr(token))
+def test_forged_token_rejected():
+    r = client.get("/api/v1/applicant/resumes",
+                   headers={"Authorization": "Bearer forged.token.here"})
     assert r.status_code == 401
 
 
-def test_anonymous_screening_id_enumeration():
-    """Sequential IDs must not leak existence across sessions."""
-    ta, tb = _session(), _session()
-    # A creates a screening
-    ra = client.post(
-        "/api/v1/public/screenings",
-        files=[("file", ("cv.docx", _docx(), "application/octet-stream"))],
-        data={"job_description": JD}, headers=_hdr(ta))
-    assert ra.status_code == 201
-    sid = ra.json()["id"]
-    # B probes that id and neighbours -> all 404
-    for probe in (sid, sid + 1, sid - 1, 1, 99999):
-        r = client.get(f"/api/v1/public/screenings/{probe}", headers=_hdr(tb))
+def test_resume_idor_cross_user():
+    """Sequential resume IDs must not leak across users."""
+    a = _register("idor-a@t.com")
+    b = _register("idor-b@t.com")
+    ra = _upload(a)
+    rid = ra["id"]
+    for probe in (rid, rid + 1, rid - 1, 1, 99999):
+        r = client.get(f"/api/v1/applicant/resumes/{probe}", headers=b)
         assert r.status_code == 404, probe
+        r = client.get(f"/api/v1/applicant/resumes/{probe}/download", headers=b)
+        assert r.status_code == 404, probe
+        r = client.delete(f"/api/v1/applicant/resumes/{probe}", headers=b)
+        assert r.status_code == 404, probe
+
+
+def test_analysis_idor_cross_user():
+    a = _register("idor2-a@t.com")
+    b = _register("idor2-b@t.com")
+    ra = _upload(a)
+    r = client.post("/api/v1/applicant/analyses",
+                    data={"resume_id": str(ra["id"]), "job_description": JD},
+                    headers=a)
+    assert r.status_code == 201, r.text
+    aid = r.json()["id"]
+    for probe in (aid, aid + 1, 1, 99999):
+        assert client.get(f"/api/v1/applicant/analyses/{probe}",
+                          headers=b).status_code == 404
+        assert client.delete(f"/api/v1/applicant/analyses/{probe}",
+                             headers=b).status_code == 404
+
+
+def test_document_idor_cross_user():
+    a = _register("idor3-a@t.com")
+    b = _register("idor3-b@t.com")
+    ra = _upload(a)
+    doc = {"name": "T", "sections": {"summary": {"text": "hi"}}}
+    r = client.post("/api/v1/applicant/documents",
+                    json={"document": doc, "resume_id": ra["id"]}, headers=a)
+    assert r.status_code == 201, r.text
+    did = r.json()["id"]
+    for probe in (did, did + 1, 1, 99999):
+        assert client.get(f"/api/v1/applicant/documents/{probe}",
+                          headers=b).status_code == 404
+        assert client.get(f"/api/v1/applicant/documents/{probe}/download",
+                          headers=b).status_code == 404
+        assert client.delete(f"/api/v1/applicant/documents/{probe}",
+                             headers=b).status_code == 404
+
+
+def test_removed_recruiter_routes_are_gone():
+    """HR/ATS surfaces must not exist anymore."""
+    auth = _register("gone@t.com")
+    for path in ("/api/v1/ats/jobs", "/api/v1/orgs", "/api/v1/jobs/analyze",
+                 "/api/v1/matches/", "/api/v1/public/screenings",
+                 "/api/v1/public/sessions", "/api/v1/public/demo/jobs"):
+        assert client.get(path, headers=auth).status_code == 404, path
+        assert client.post(path, headers=auth).status_code == 404, path
 
 
 # ---------- input safety ----------
 
 def test_xss_payload_in_jd_stored_as_inert_data():
-    token = _session()
+    auth = _register("xss@t.com")
+    resume = _upload(auth)
     evil_jd = JD + " <script>alert('xss')</script> " + "padding " * 20
-    r = client.post(
-        "/api/v1/public/screenings",
-        files=[("file", ("cv.docx", _docx(), "application/octet-stream"))],
-        data={"job_description": evil_jd}, headers=_hdr(token))
-    assert r.status_code == 201
-    # Returned as JSON string data only — never executed server-side.
-    assert "<script>" in r.json()["analysis"]["ai_reasoning"][0] or True  # presence ok
+    r = client.post("/api/v1/applicant/analyses",
+                    data={"resume_id": str(resume["id"]),
+                          "job_description": evil_jd},
+                    headers=auth)
+    assert r.status_code == 201, r.text
     body = r.json()
     assert isinstance(body["analysis"]["overall_score"], float)
 
 
 def test_malicious_filename_sanitized():
-    token = _session()
+    auth = _register("fname@t.com")
     r = client.post(
-        "/api/v1/public/screenings",
-        files=[("file", ("../../etc/passwd.docx", _docx(), "application/octet-stream"))],
-        data={"job_description": JD}, headers=_hdr(token))
-    assert r.status_code == 201
+        "/api/v1/applicant/resumes",
+        files=[("file", ("../../etc/passwd.docx", _docx(),
+                         "application/octet-stream"))],
+        headers=auth)
+    assert r.status_code == 201, r.text
     fname = r.json()["filename"]
     assert ".." not in fname and "/" not in fname and "\\" not in fname
 
 
 def test_invalid_json_rejected_not_500():
-    r = client.post("/api/v1/public/consents",
+    auth = _register("badjson@t.com")
+    r = client.post("/api/v1/applicant/resume/suggestions",
                     content=b"{not json",
-                    headers={"Content-Type": "application/json"})
+                    headers={**auth, "Content-Type": "application/json"})
     assert r.status_code in (400, 401, 422)
-
-
-def test_session_brute_force_rejected():
-    for _ in range(3):
-        r = client.get("/api/v1/public/screenings",
-                       headers={"X-Anon-Session": "forged-token-" + os.urandom(8).hex()})
-        assert r.status_code == 401
 
 
 # ---------- rate limiting (enabled at runtime) ----------
 
-def test_session_creation_rate_limited():
-    """30/hour per IP: the 31st creation in the window must 429."""
+def test_register_rate_limited():
+    """Register is 10/minute per IP: the 11th attempt must 429."""
     limiter.enabled = True
     try:
         limiter.reset()
-        codes = [client.post("/api/v1/public/sessions").status_code
-                 for _ in range(31)]
-        assert codes[:30] == [201] * 30
-        assert codes[30] == 429
-    finally:
-        limiter.enabled = False
-        limiter.reset()
-
-
-def test_demo_endpoint_rate_limited():
-    """Demo GETs share a per-IP budget (60/min default)."""
-    limiter.enabled = True
-    try:
-        limiter.reset()
-        # Exhaust with the cheapest demo route, then assert 429 appears.
-        codes = [client.get("/api/v1/public/demo/jobs").status_code
-                 for _ in range(61)]
+        codes = []
+        for i in range(11):
+            codes.append(client.post("/api/v1/auth/register", json={
+                "email": f"rl-{i}@t.com", "password": "password123",
+                "name": "RL"}).status_code)
         assert 429 in codes
-        assert codes[-1] == 429
     finally:
         limiter.enabled = False
         limiter.reset()

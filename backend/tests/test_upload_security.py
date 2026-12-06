@@ -16,7 +16,6 @@ _tmpstore = tempfile.mkdtemp(prefix="uploadsec_")
 os.environ["DATABASE_URL"] = f"sqlite:///{_tmpdb.name}"
 os.environ["JWT_SECRET"] = "test-secret"
 os.environ["STORAGE_DIR"] = _tmpstore
-os.environ["WORKER_ENABLED"] = "false"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest
@@ -79,45 +78,52 @@ def _corrupt_docx() -> bytes:
     return buf.getvalue()
 
 
-def _new_session() -> str:
-    r = client.post("/api/v1/public/sessions")
-    assert r.status_code == 201, r.text
-    return r.json()["token"]
+_TOKEN = None
 
 
-def _post(file_field, filename, content, token, jd=JD):
+def _auth():
+    global _TOKEN
+    if _TOKEN is None:
+        r = client.post("/api/v1/auth/register", json={
+            "email": "upload-sec@t.com", "password": "password123",
+            "name": "Upload Sec"})
+        assert r.status_code == 200, r.text
+        _TOKEN = r.json()["token"]
+    return {"Authorization": f"Bearer {_TOKEN}"}
+
+
+def _post(file_field, filename, content, token=None, jd=JD):
     return client.post(
-        "/api/v1/public/screenings",
+        "/api/v1/applicant/resumes",
         files=[("file", (filename, content, "application/octet-stream"))],
-        data={"job_description": jd},
-        headers={"X-Anon-Session": token},
+        headers=_auth(),
     )
 
 
 # ---------- valid formats ----------
 
 def test_valid_docx_accepted():
-    r = _post("file", "resume.docx", _docx(), _new_session())
+    r = _post("file", "resume.docx", _docx())
     assert r.status_code == 201, r.text
-    assert r.json()["score"] > 0
+    assert r.json()["document"]
 
 
 def test_valid_pdf_accepted():
-    r = _post("file", "resume.pdf", _pdf(), _new_session())
+    r = _post("file", "resume.pdf", _pdf())
     assert r.status_code == 201, r.text
-    assert r.json()["score"] > 0
+    assert r.json()["document"]
 
 
 # ---------- file validation ----------
 
 def test_invalid_pdf_rejected():
-    r = _post("file", "fake.pdf", b"this is not a pdf at all", _new_session())
+    r = _post("file", "fake.pdf", b"this is not a pdf at all")
     assert r.status_code == 400
 
 
 def test_invalid_docx_rejected():
     # DOCX must be a ZIP containing word/document.xml
-    r = _post("file", "fake.docx", b"PK\x03\x04" + b"\x00" * 100, _new_session())
+    r = _post("file", "fake.docx", b"PK\x03\x04" + b"\x00" * 100)
     assert r.status_code == 400
 
 
@@ -125,46 +131,46 @@ def test_non_document_zip_rejected():
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("readme.txt", b"hello")
-    r = _post("file", "fake.docx", buf.getvalue(), _new_session())
+    r = _post("file", "fake.docx", buf.getvalue())
     assert r.status_code == 400
 
 
 def test_renamed_executable_rejected():
-    r = _post("file", "resume.pdf", b"MZ\x90\x00" + b"\x00" * 200, _new_session())
+    r = _post("file", "resume.pdf", b"MZ\x90\x00" + b"\x00" * 200)
     assert r.status_code == 400
 
 
 def test_oversized_file_rejected():
     big = b"%PDF-1.4\n" + b"0" * (settings.max_upload_mb * 1024 * 1024)
-    r = _post("file", "huge.pdf", big, _new_session())
+    r = _post("file", "huge.pdf", big)
     assert r.status_code == 400
     assert "size" in r.text.lower() or "mb" in r.text.lower()
 
 
 def test_empty_file_rejected():
-    r = _post("file", "empty.docx", b"", _new_session())
+    r = _post("file", "empty.docx", b"")
     assert r.status_code == 400
 
 
 def test_corrupt_document_rejected_not_500():
-    r = _post("file", "corrupt.docx", _corrupt_docx(), _new_session())
+    r = _post("file", "corrupt.docx", _corrupt_docx())
     assert r.status_code in (400, 422)
 
 
 # ---------- malware scanning ----------
 
 def test_scanner_infected_rejected(monkeypatch):
-    import app.api.public as pub
-    monkeypatch.setattr(pub, "scan_bytes",
+    import app.api.applicant as appi
+    monkeypatch.setattr(appi, "scan_bytes",
                         lambda b: (_ for _ in ()).throw(MalwareDetected("Eicar-Test")))
-    r = _post("file", "evil.docx", _docx(), _new_session())
+    r = _post("file", "evil.docx", _docx())
     assert r.status_code == 400
 
 
 def test_scanner_clean_accepted(monkeypatch):
-    import app.api.public as pub
-    monkeypatch.setattr(pub, "scan_bytes", lambda b: "clean")
-    r = _post("file", "clean.docx", _docx(), _new_session())
+    import app.api.applicant as appi
+    monkeypatch.setattr(appi, "scan_bytes", lambda b: "clean")
+    r = _post("file", "clean.docx", _docx())
     assert r.status_code == 201
 
 
@@ -178,13 +184,13 @@ def test_scanner_unavailable_fails_closed(monkeypatch):
 
 
 def test_scanner_required_blocks_upload(monkeypatch):
-    import app.api.public as pub
+    import app.api.applicant as appi
     monkeypatch.setattr(settings, "clamav_required", True)
 
     def _unavailable(b):
         raise ScannerUnavailable("down")
-    monkeypatch.setattr(pub, "scan_bytes", _unavailable)
-    r = _post("file", "x.docx", _docx(), _new_session())
+    monkeypatch.setattr(appi, "scan_bytes", _unavailable)
+    r = _post("file", "x.docx", _docx())
     assert r.status_code == 503
 
 
@@ -196,23 +202,36 @@ def test_scanner_skipped_allowed_when_optional():
 # ---------- parser isolation ----------
 
 def test_parser_timeout_returns_504(monkeypatch):
-    import app.api.public as pub
+    import app.api.applicant as appi
     monkeypatch.setattr(settings, "parser_timeout_seconds", 0.2)
 
-    def _slow(text, jd):
+    def _slow(*a, **k):
         time.sleep(5)
         return {}
-    monkeypatch.setattr(pub, "run_analysis", _slow)
-    r = _post("file", "slow.docx", _docx(), _new_session())
+    monkeypatch.setattr(appi, "run_cpu_task", lambda fn: (_ for _ in ()).throw(
+        __import__("app.services.parser_guard", fromlist=["ParserTimeout"]).ParserTimeout("timeout")))
+    monkeypatch.setattr(appi, "extract_text", lambda d, f: "x" * 100)
+    r = _post("file", "slow.docx", _docx())
     assert r.status_code == 504
 
 
-def test_session_screening_cap(monkeypatch):
-    monkeypatch.setattr(settings, "anon_max_screenings_per_session", 1)
-    token = _new_session()
-    assert _post("file", "a.docx", _docx(), token).status_code == 201
-    r = _post("file", "b.docx", _docx(), token)
-    assert r.status_code == 429
+def test_resume_library_cap(monkeypatch):
+    import app.api.applicant as appi
+    monkeypatch.setattr(appi, "MAX_RESUMES_PER_USER", 1)
+    # count may already be >0 from earlier tests in this module; use a
+    # fresh user so the cap of 1 applies cleanly.
+    r = client.post("/api/v1/auth/register", json={
+        "email": "cap@t.com", "password": "password123", "name": "Cap"})
+    tok = r.json()["token"]
+    h = {"Authorization": f"Bearer {tok}"}
+    r1 = client.post("/api/v1/applicant/resumes",
+                     files=[("file", ("a.docx", _docx(), "application/octet-stream"))],
+                     headers=h)
+    assert r1.status_code == 201, r1.text
+    r2 = client.post("/api/v1/applicant/resumes",
+                     files=[("file", ("b.docx", _docx(), "application/octet-stream"))],
+                     headers=h)
+    assert r2.status_code == 429
 
 
 # ---------- storage deletion ----------
@@ -240,16 +259,16 @@ def test_delete_with_retry_gives_up(monkeypatch):
     assert storage_mod.delete_with_retry("0/x.pdf", attempts=2, base_delay=0) is False
 
 
-def test_screening_delete_survives_storage_failure(monkeypatch):
-    import app.api.public as pub
-    token = _new_session()
-    scr = _post("file", "gone.docx", _docx(), token).json()
-    monkeypatch.setattr(pub, "delete_with_retry", lambda k: False)
-    r = client.delete(f"/api/v1/public/screenings/{scr['id']}",
-                      headers={"X-Anon-Session": token})
+def test_resume_delete_survives_storage_failure(monkeypatch):
+    import app.api.applicant as appi
+    r = _post("file", "gone.docx", _docx())
+    assert r.status_code == 201, r.text
+    rid = r.json()["id"]
+    monkeypatch.setattr(appi, "delete_with_retry", lambda k: False)
+    r = client.delete(f"/api/v1/applicant/resumes/{rid}", headers=_auth())
     assert r.status_code == 200
-    assert client.get(f"/api/v1/public/screenings/{scr['id']}",
-                      headers={"X-Anon-Session": token}).status_code == 404
+    assert client.get(f"/api/v1/applicant/resumes/{rid}",
+                      headers=_auth()).status_code == 404
 
 
 # ---------- orphan GC ----------
@@ -258,18 +277,16 @@ def test_orphan_gc_dry_run_and_delete(tmp_path):
     from app.services import storage_gc
     backend = storage_mod.LocalStorage(str(tmp_path))
     backend.put("0/orphan.pdf", b"%PDF-1.4 orphan")
-    backend.put("anon/9/old.pdf", b"%PDF-1.4 referenced")
+    backend.put("applicant/9/referenced.pdf", b"%PDF-1.4 referenced")
 
     db = SessionLocal()
     try:
-        from app.db import PublicScreening, AnonymousSession
-        from app.db import utcnow
-        sess = AnonymousSession(token_hash="x" * 64,
-                                expires_at=utcnow(), last_activity_at=utcnow())
-        db.add(sess)
+        from app.db import User, UserResume
+        user = User(email="gc@t.com", password_hash="x", name="GC")
+        db.add(user)
         db.flush()
-        db.add(PublicScreening(session_id=sess.id, resume_storage_key="anon/9/old.pdf",
-                               expires_at=utcnow()))
+        db.add(UserResume(user_id=user.id, filename="r.pdf",
+                          storage_key="applicant/9/referenced.pdf"))
         db.commit()
 
         # Backdate objects so they pass the age gate.
@@ -296,7 +313,7 @@ def test_orphan_gc_dry_run_and_delete(tmp_path):
                                          dry_run=False, delete_fn=_del)
             assert real["deleted_count"] == 1
             assert not backend.exists("0/orphan.pdf")
-            assert backend.exists("anon/9/old.pdf")
+            assert backend.exists("applicant/9/referenced.pdf")
         finally:
             gc_mod.get_storage = orig
     finally:

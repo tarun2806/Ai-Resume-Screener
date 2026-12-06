@@ -24,10 +24,7 @@ class Settings(BaseSettings):
     jwt_secret: str = os.getenv("JWT_SECRET", "")
     jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", str(60 * 24)))
     allowed_origins: str = os.getenv("ALLOWED_ORIGINS", "")
-    admin_email: str = os.getenv("ADMIN_EMAIL", "")
-    admin_password: str = os.getenv("ADMIN_PASSWORD", "")
     max_upload_mb: int = int(os.getenv("MAX_UPLOAD_MB", "5"))
-    resume_retention_days: int = int(os.getenv("RESUME_RETENTION_DAYS", "365"))
     # Optional JSON override for explainable-score component weights.
     # Expected keys: skill_overlap, preferred_match, semantic_similarity,
     # experience_fit, education_fit (weights are renormalized to sum to 1).
@@ -40,32 +37,18 @@ class Settings(BaseSettings):
     s3_region: str = os.getenv("AWS_REGION", "us-east-1")
     s3_access_key: str = os.getenv("AWS_ACCESS_KEY_ID", "")
     s3_secret_key: str = os.getenv("AWS_SECRET_ACCESS_KEY", "")
-    # Background resume-processing worker (DB-backed queue).
-    worker_enabled: bool = os.getenv("WORKER_ENABLED", "true").lower() != "false"
-    worker_poll_seconds: float = float(os.getenv("WORKER_POLL_SECONDS", "1.0"))
-    worker_lease_seconds: int = int(os.getenv("WORKER_LEASE_SECONDS", "900"))
-    worker_concurrency: int = int(os.getenv("WORKER_CONCURRENCY", "1"))
-    processing_max_attempts: int = int(os.getenv("PROCESSING_MAX_ATTEMPTS", "3"))
-    processing_retry_base_seconds: int = int(os.getenv("PROCESSING_RETRY_BASE_SECONDS", "30"))
     # Malware scanning (clamd INSTREAM). Unset host = scanning disabled.
     clamav_host: str = os.getenv("CLAMAV_HOST", "")
     clamav_port: int = int(os.getenv("CLAMAV_PORT", "3310"))
     clamav_required: bool = os.getenv("CLAMAV_REQUIRED", "false").lower() == "true"
     clamav_timeout_seconds: float = float(os.getenv("CLAMAV_TIMEOUT_SECONDS", "10"))
-    audit_retention_days: int = int(os.getenv("AUDIT_RETENTION_DAYS", "730"))
-    # Public demo mode: when false, all resume-upload endpoints reject
-    # requests. Local Docker deployments leave this enabled.
+    # Upload gate: when false, all resume-upload endpoints reject requests.
     uploads_enabled: bool = os.getenv("UPLOADS_ENABLED", "true").lower() != "false"
-    # Anonymous public-screening sessions: token TTL in days. Screening
-    # records inherit this expiry; a sweeper (Phase 3) enforces deletion.
-    anon_session_ttl_days: int = int(os.getenv("ANON_SESSION_TTL_DAYS", "30"))
-    # Upload/parser guardrails (applied to anonymous public screening).
-    anon_max_screenings_per_session: int = int(os.getenv("ANON_MAX_SCREENINGS", "20"))
     parser_timeout_seconds: float = float(os.getenv("PARSER_TIMEOUT_SECONDS", "30"))
     parser_max_workers: int = int(os.getenv("PARSER_MAX_WORKERS", "2"))
     max_extracted_chars: int = int(os.getenv("MAX_EXTRACTED_CHARS", "200000"))
-    # How often the worker checks for expired anonymous data (seconds).
-    anon_sweep_interval_seconds: int = int(os.getenv("ANON_SWEEP_INTERVAL_SECONDS", "300"))
+    # How often the upload path checks for orphaned storage objects (seconds).
+    gc_sweep_interval_seconds: int = int(os.getenv("GC_SWEEP_INTERVAL_SECONDS", "300"))
     # Abuse-prevention guardrails.
     max_request_bytes: int = int(os.getenv("MAX_REQUEST_BYTES", str(10 * 1024 * 1024)))
     max_jd_chars: int = int(os.getenv("MAX_JD_CHARS", "50000"))
@@ -76,7 +59,6 @@ class Settings(BaseSettings):
     max_zip_ratio: float = float(os.getenv("MAX_ZIP_RATIO", "100"))
     rate_limit_public_read: str = os.getenv("RATE_LIMIT_PUBLIC_READ", "120/minute")
     rate_limit_public_write: str = os.getenv("RATE_LIMIT_PUBLIC_WRITE", "30/minute")
-    rate_limit_demo: str = os.getenv("RATE_LIMIT_DEMO", "60/minute")
     # Shared rate-limit backend, e.g. redis://host:6379/0. Empty = per-process
     # memory, which is only correct for a single instance. When a shared
     # backend is unreachable, slowapi falls back to per-process in-memory
