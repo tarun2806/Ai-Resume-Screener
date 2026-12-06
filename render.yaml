@@ -1,6 +1,23 @@
-# Render blueprint — free web service for the AI ScreenX demo backend.
+# Render blueprint — backend API for AI ScreenX.
 # Create via Render Dashboard > New > Blueprint, or `render` CLI.
 # All secret values use sync:false so they are prompted, never committed.
+#
+# DEPLOYMENT NOTES (verified in Phase 12):
+# - Frontend deploys separately to Vercel; set VITE_API_BASE_URL to
+#   https://<this-service>.onrender.com/api/v1 at build time and set
+#   ALLOWED_ORIGINS below to the exact Vercel origin (CORS, no wildcard).
+# - UPLOADS_ENABLED gates the public anonymous screening feature. Only set
+#   "true" together with a reachable clamd (CLAMAV_HOST/CLAMAV_PORT) or
+#   accept that uploads are stored UN scanned (CLAMAV_REQUIRED=false fails
+#   open with a logged warning). Recommended: run a private clamd service
+#   (e.g. clamav/clamav container) and point CLAMAV_HOST at it, then set
+#   CLAMAV_REQUIRED=true.
+# - plan: free spins down after inactivity; the first request after idle
+#   takes ~30-60s. Retention sweeps only run while the service is awake —
+#   for guaranteed cleanup also schedule POST /api/v1/ats/admin/maintenance/
+#   purge-anonymous via an external cron with an admin JWT.
+# - RUN_MIGRATIONS_ON_START is safe only for a single instance; for
+#   multi-instance deploys run `alembic upgrade head` as a release step.
 services:
   - type: web
     name: ai-screenx-api
@@ -18,7 +35,7 @@ services:
       - key: JWT_SECRET
         sync: false # random >=32 chars
       - key: ALLOWED_ORIGINS
-        sync: false # https://<your-app>.vercel.app
+        sync: false # https://<your-app>.vercel.app (exact origin, no wildcard)
       - key: RUN_MIGRATIONS_ON_START
         value: "true" # single instance only — applies alembic upgrade head
       - key: WORKER_ENABLED
@@ -37,10 +54,14 @@ services:
         sync: false
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
+      - key: CLAMAV_HOST
+        sync: false # e.g. private clamd service hostname; leave empty = scanning disabled
+      - key: CLAMAV_PORT
+        value: "3310"
       - key: CLAMAV_REQUIRED
-        value: "false" # no free clamd host — see deployment notes; uploads log scan errors
+        value: "false" # set "true" once CLAMAV_HOST points at a live clamd (fail closed)
       - key: UPLOADS_ENABLED
-        value: "false" # public demo: preloaded synthetic data only, no resume uploads
+        sync: false # "true" only with ClamAV configured, or accept unscanned uploads
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

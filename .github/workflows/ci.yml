@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, milestone-3-multitenant]
+    branches: [main, release/v1.0]
   pull_request:
 
 jobs:
@@ -17,15 +17,41 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+          cache-dependency-path: |
+            backend/requirements.lock
+            backend/requirements-dev.lock
+      - name: Install locked dependencies
+        run: pip install -r requirements-dev.lock
       - name: Compile check
         run: python -m compileall -q app main.py
-      - name: Tests
+      - name: Tests with coverage
         env:
           RATE_LIMIT_ENABLED: "false"
-        run: python -m pytest tests -q
+          WORKER_ENABLED: "false"
+          DATABASE_URL: sqlite:////tmp/aiscreenx_ci.db
+          JWT_SECRET: ci-test-secret-not-for-production
+        run: >
+          python -m pytest tests -q
+          --cov=app --cov-report=term-missing --cov-fail-under=80
+
+  dependency-audit:
+    # Audits the exact locked dependency set (runtime + dev) against OSV.
+    # pip-audit exits non-zero on any known vulnerability.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pip-audit
+        run: pip install pip-audit
+      - name: Audit locked runtime dependencies
+        run: pip-audit -r requirements.lock --progress-spinner off
+      - name: Audit locked dev dependencies
+        run: pip-audit -r requirements-dev.lock --progress-spinner off
 
   frontend:
     runs-on: ubuntu-latest
@@ -44,11 +70,91 @@ jobs:
       - name: Lint
         run: npm run lint
       - name: Build
+        env:
+          # Build-only placeholder; production builds must set the real API URL.
+          VITE_API_BASE_URL: http://localhost:8000/api/v1
         run: npm run build
+
+  e2e:
+    # Full browser suite against a real FastAPI server + Vite dev server.
+    # Rate limiting stays ENABLED; limits are raised only to accommodate
+    # legitimate test volume (security behavior is not disabled).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.lock
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install -r requirements-dev.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Prepare test database
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:////tmp/aiscreenx_e2e.db
+          JWT_SECRET: e2e-test-secret-not-for-production
+          STORAGE_DIR: /tmp/aiscreenx_e2e_storage
+        run: |
+          rm -f /tmp/aiscreenx_e2e.db
+          alembic upgrade head
+      - name: Start API server
+        working-directory: backend
+        env:
+          DATABASE_URL: sqlite:////tmp/aiscreenx_e2e.db
+          JWT_SECRET: e2e-test-secret-not-for-production
+          STORAGE_DIR: /tmp/aiscreenx_e2e_storage
+          WORKER_ENABLED: "false"
+          RATE_LIMIT_PUBLIC_READ: 10000/minute
+          RATE_LIMIT_PUBLIC_WRITE: 1000/minute
+          RATE_LIMIT_DEMO: 1000/minute
+        run: |
+          nohup uvicorn main:app --host 127.0.0.1 --port 8000 > /tmp/uvicorn.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8000/health && break || sleep 1
+          done
+      - name: Start frontend dev server
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:8000/api/v1
+        run: |
+          nohup npm run dev -- --host 127.0.0.1 --port 5173 > /tmp/vite.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:5173/ && break || sleep 1
+          done
+      - name: Run Playwright suite
+        working-directory: frontend
+        run: npx playwright test
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 14
+      - name: Dump server logs on failure
+        if: failure()
+        run: |
+          echo "=== uvicorn ==="; tail -100 /tmp/uvicorn.log || true
+          echo "=== vite ==="; tail -50 /tmp/vite.log || true
 
   docker:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, frontend, e2e]
     steps:
       - uses: actions/checkout@v4
       - name: Build backend image

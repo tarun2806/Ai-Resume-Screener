@@ -41,3 +41,4 @@ frontend/playwright-report/
 backend/data/
 data/
 backups/
+.coverage
