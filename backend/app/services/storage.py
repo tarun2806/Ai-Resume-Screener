@@ -11,6 +11,7 @@ traversal before use.
 """
 import os
 import re
+import time
 import uuid
 from functools import lru_cache
 
@@ -45,6 +46,11 @@ class StorageBackend:
 
     def delete(self, key: str) -> None:
         raise NotImplementedError
+
+    def list_objects(self) -> list[tuple[str, float]]:
+        """Return [(key, last_modified_epoch)] for orphan-detection GC.
+        Backends without listing support may raise StorageError."""
+        raise StorageError("Listing not supported by this backend")
 
     def exists(self, key: str) -> bool:
         try:
@@ -89,6 +95,21 @@ class LocalStorage(StorageBackend):
             os.remove(self._path(key))
         except FileNotFoundError:
             pass
+
+    def list_objects(self) -> list[tuple[str, float]]:
+        out = []
+        for dirpath, _dirs, files in os.walk(self.root):
+            for name in files:
+                if name.endswith(".tmp"):
+                    continue
+                full = os.path.join(dirpath, name)
+                rel = os.path.relpath(full, self.root).replace(os.sep, "/")
+                try:
+                    validate_key(rel)
+                except StorageError:
+                    continue
+                out.append((rel, os.path.getmtime(full)))
+        return out
 
 
 class S3Storage(StorageBackend):
@@ -142,6 +163,15 @@ class S3Storage(StorageBackend):
     def delete(self, key: str) -> None:
         self._client.delete_object(Bucket=self.bucket, Key=validate_key(key))
 
+    def list_objects(self) -> list[tuple[str, float]]:
+        out = []
+        paginator = self._client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket):
+            for obj in page.get("Contents", []):
+                lm = obj.get("LastModified")
+                out.append((obj["Key"], lm.timestamp() if lm else 0.0))
+        return out
+
 
 def _default_root() -> str:
     if settings.storage_dir:
@@ -157,6 +187,32 @@ def get_storage() -> StorageBackend:
     if settings.storage_backend == "s3":
         return S3Storage()
     return LocalStorage(_default_root())
+
+
+def delete_with_retry(key: str, attempts: int = 3, base_delay: float = 0.25) -> bool:
+    """Delete a storage object with bounded retries.
+
+    Returns True when the object is gone (or already absent), False after
+    exhausting attempts. Never raises — callers must still remove the DB
+    record; the failure is logged and surfaced via audit elsewhere.
+    """
+    backend = get_storage()
+    last_exc: Exception | None = None
+    for i in range(attempts):
+        try:
+            backend.delete(key)
+            return True
+        except FileNotFoundError:
+            return True
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            if i < attempts - 1:
+                time.sleep(base_delay * (2 ** i))
+    import logging
+    logging.getLogger(__name__).error(
+        "storage delete failed after %d attempts for key %s: %s",
+        attempts, key, type(last_exc).__name__)
+    return False
 
 
 def reset_storage_cache() -> None:

@@ -127,7 +127,18 @@ def test_validate_pdf_magic():
 
 
 def test_validate_docx_magic():
-    assert validate_upload("cv.docx", b"PK\x03\x04rest") == ".docx"
+    # Truncated/fake zip content must now be rejected (archive validation).
+    try:
+        validate_upload("cv.docx", b"PK\x03\x04rest")
+        assert False, "should have raised"
+    except UploadValidationError:
+        pass
+    # A real DOCX package passes.
+    import io, zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", b"<w:document/>")
+    assert validate_upload("cv.docx", buf.getvalue()) == ".docx"
 
 
 def test_validate_rejects_bad_ext():

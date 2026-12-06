@@ -1,0 +1,6 @@
+# Development/test dependencies. Production images install only
+# requirements.txt — keep runtime and test deps separated.
+-r requirements.txt
+pytest
+httpx
+pytest-cov

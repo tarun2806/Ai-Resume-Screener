@@ -19,6 +19,7 @@ from app.api.matches import router as matches_router
 from app.api.auth import router as auth_router
 from app.api.ats import router as ats_router
 from app.api.orgs import router as orgs_router
+from app.api.public import router as public_router
 from app.config import settings
 from app.db import init_db
 
@@ -77,7 +78,7 @@ _seed_admin()
 # Initialize FastAPI App
 app = FastAPI(
     title="AI ScreenX | Advanced AI Resume Screener",
-    description="A production-ready NLP system for semantic resume-job matching using SBERT and custom ontologies.",
+    description="A production-ready NLP system for explainable resume-job matching using a deterministic skill ontology and TF-IDF semantic similarity.",
     version="2.0.0",
     docs_url=None if settings.is_production else "/api/docs",
     redoc_url=None if settings.is_production else "/api/redoc",
@@ -96,6 +97,64 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 raw_origins = settings.allowed_origins
 allowed_origins = settings.origins_list
 
+
+class MaxBodySizeMiddleware:
+    """Enforce MAX_REQUEST_BYTES on the bytes actually received.
+
+    The Content-Length header is only a declaration — chunked transfer
+    encoding or a missing/incorrect header could bypass a header-only
+    check. This ASGI middleware counts real body bytes as they stream in
+    and rejects with 413 once the cap is exceeded. Bodies are buffered up
+    to the limit (bounded by MAX_REQUEST_BYTES) and replayed to the app,
+    so downstream handlers see an identical request.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        max_bytes = settings.max_request_bytes
+        body = bytearray()
+        while True:
+            message = await receive()
+            mtype = message["type"]
+            if mtype == "http.disconnect":
+                return
+            if mtype != "http.request":
+                continue
+            body.extend(message.get("body", b""))
+            if len(body) > max_bytes:
+                response = JSONResponse(
+                    status_code=413,
+                    content={"error": True, "message": "Request too large",
+                             "type": "PayloadTooLarge"},
+                )
+                await response(scope, receive, send)
+                return
+            if not message.get("more_body", False):
+                break
+
+        sent = False
+
+        async def replay_receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request",
+                        "body": bytes(body), "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+# Registered before CORSMiddleware so CORS stays outermost and can add
+# headers to the 413 response for cross-origin clients.
+app.add_middleware(MaxBodySizeMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -110,6 +169,17 @@ async def add_process_time_header(request: Request, call_next):
     from app import metrics as app_metrics
     rid = request.headers.get("x-request-id") or new_request_id()
     set_request_id(rid[:64])
+
+    # Reject oversized declared bodies before they reach handlers.
+    # (Chunked bodies without Content-Length are still bounded by the
+    # per-upload MAX_UPLOAD_MB validation inside the endpoints.)
+    cl = request.headers.get("content-length")
+    if cl and cl.isdigit() and int(cl) > settings.max_request_bytes:
+        return JSONResponse(
+            status_code=413,
+            content={"error": True, "message": "Request too large", "type": "PayloadTooLarge"},
+        )
+
     start_time = time.time()
     response = await call_next(request)
     process_time = time.time() - start_time
@@ -119,6 +189,11 @@ async def add_process_time_header(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if request.url.path.startswith("/api/"):
+        # API responses may contain PII/session data — never cache them.
+        response.headers["Cache-Control"] = "no-store"
 
     # Audit denied access to API endpoints (no PII, path template only)
     if response.status_code in (401, 403) and request.url.path.startswith("/api/v1/"):
@@ -168,6 +243,7 @@ app.include_router(matches_router, prefix="/api/v1/matches", tags=["Matching Eng
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["Auth"])
 app.include_router(ats_router, prefix="/api/v1/ats", tags=["ATS"])
 app.include_router(orgs_router, prefix="/api/v1", tags=["Organizations"])
+app.include_router(public_router, prefix="/api/v1", tags=["Public"])
 
 @app.get("/", tags=["Health"])
 async def health_check():
@@ -183,9 +259,14 @@ async def health_check():
 @app.get("/api/v1/config", tags=["Config"])
 async def public_config():
     """Public runtime flags consumed by the frontend (no secrets)."""
+    if settings.clamav_host:
+        scan_state = "required" if settings.clamav_required else "optional"
+    else:
+        scan_state = "unavailable_required" if settings.clamav_required else "disabled"
     return {
         "uploads_enabled": settings.uploads_enabled,
         "demo_mode": not settings.uploads_enabled,
+        "malware_scanning": scan_state,
     }
 
 

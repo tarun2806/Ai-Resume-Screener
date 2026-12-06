@@ -1,0 +1,492 @@
+{
+  "generated_at": "2026-12-06T10:43:48.665477+00:00",
+  "dataset": {
+    "resumes": 8,
+    "jobs": 4,
+    "synthetic": true,
+    "fingerprint": "534eccfb7331bc641d42a024e0e3b18ca0f34c537955f098657063fdaafb1f9f"
+  },
+  "parser": {
+    "per_resume": [
+      {
+        "id": "RES_BACKEND_STRONG",
+        "name_pred": "Alex Rivera",
+        "name_truth": "Alex Rivera",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 11,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 9.0,
+        "exp_truth": 9.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      },
+      {
+        "id": "RES_BACKEND_MID",
+        "name_pred": "Priya Sharma",
+        "name_truth": "Priya Sharma",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 8,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 6.0,
+        "exp_truth": 6.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      },
+      {
+        "id": "RES_FRONTEND",
+        "name_pred": "Marcus Lee",
+        "name_truth": "Marcus Lee",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 10,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 6.0,
+        "exp_truth": 6.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 1
+      },
+      {
+        "id": "RES_DATA",
+        "name_pred": "Sofia Nguyen",
+        "name_truth": "Sofia Nguyen",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 10,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 9.0,
+        "exp_truth": 9.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      },
+      {
+        "id": "RES_DEVOPS",
+        "name_pred": "David Kim",
+        "name_truth": "David Kim",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": true,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 13,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 10.0,
+        "exp_truth": 10.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      },
+      {
+        "id": "RES_JUNIOR",
+        "name_pred": "Emma Wilson",
+        "name_truth": "Emma Wilson",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 4,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 2.0,
+        "exp_truth": 2.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 1
+      },
+      {
+        "id": "RES_MANAGER",
+        "name_pred": "Robert Chen",
+        "name_truth": "Robert Chen",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 3,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 14.0,
+        "exp_truth": 14.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      },
+      {
+        "id": "RES_FULLSTACK",
+        "name_pred": "Aisha Patel",
+        "name_truth": "Aisha Patel",
+        "name_ok": true,
+        "email_ok": true,
+        "phone_ok": null,
+        "skills_prf": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "tp": 12,
+          "fp": 0,
+          "fn": 0
+        },
+        "skills_fp": [],
+        "skills_fn": [],
+        "exp_pred": 8.0,
+        "exp_truth": 8.0,
+        "exp_err": 0.0,
+        "edu_recall": 1.0,
+        "date_ranges_found": 2
+      }
+    ],
+    "summary": {
+      "name_accuracy": 1.0,
+      "email_accuracy": 1.0,
+      "phone_accuracy": 1.0,
+      "skills_precision": 1.0,
+      "skills_recall": 1.0,
+      "skills_f1": 1.0,
+      "exp_within_1yr_rate": 1.0,
+      "exp_exact_rate": 1.0,
+      "education_marker_recall": 1.0,
+      "date_presence_accuracy": 1.0
+    }
+  },
+  "matching": {
+    "per_job": [
+      {
+        "job_id": "JD_BACKEND",
+        "ranking": [
+          "RES_BACKEND_STRONG",
+          "RES_FULLSTACK",
+          "RES_DEVOPS",
+          "RES_DATA",
+          "RES_BACKEND_MID",
+          "RES_FRONTEND",
+          "RES_MANAGER",
+          "RES_JUNIOR"
+        ],
+        "scores": [
+          {
+            "id": "RES_BACKEND_STRONG",
+            "score": 85.17
+          },
+          {
+            "id": "RES_FULLSTACK",
+            "score": 66.94
+          },
+          {
+            "id": "RES_DEVOPS",
+            "score": 63.72
+          },
+          {
+            "id": "RES_DATA",
+            "score": 50.46
+          },
+          {
+            "id": "RES_BACKEND_MID",
+            "score": 48.47
+          },
+          {
+            "id": "RES_FRONTEND",
+            "score": 41.15
+          },
+          {
+            "id": "RES_MANAGER",
+            "score": 35.09
+          },
+          {
+            "id": "RES_JUNIOR",
+            "score": 31.83
+          }
+        ],
+        "metrics": {
+          "p@1": 1.0,
+          "r@1": 0.2,
+          "ndcg@1": 1.0,
+          "p_strong@1": 1.0,
+          "p@3": 1.0,
+          "r@3": 0.6,
+          "ndcg@3": 1.0,
+          "p_strong@3": 0.6667,
+          "p@5": 1.0,
+          "r@5": 1.0,
+          "ndcg@5": 1.0,
+          "p_strong@5": 0.4
+        }
+      },
+      {
+        "job_id": "JD_FRONTEND",
+        "ranking": [
+          "RES_FRONTEND",
+          "RES_FULLSTACK",
+          "RES_BACKEND_MID",
+          "RES_BACKEND_STRONG",
+          "RES_DEVOPS",
+          "RES_MANAGER",
+          "RES_DATA",
+          "RES_JUNIOR"
+        ],
+        "scores": [
+          {
+            "id": "RES_FRONTEND",
+            "score": 87.5
+          },
+          {
+            "id": "RES_FULLSTACK",
+            "score": 61.52
+          },
+          {
+            "id": "RES_BACKEND_MID",
+            "score": 59.62
+          },
+          {
+            "id": "RES_BACKEND_STRONG",
+            "score": 46.96
+          },
+          {
+            "id": "RES_DEVOPS",
+            "score": 35.19
+          },
+          {
+            "id": "RES_MANAGER",
+            "score": 35.11
+          },
+          {
+            "id": "RES_DATA",
+            "score": 35.1
+          },
+          {
+            "id": "RES_JUNIOR",
+            "score": 35.06
+          }
+        ],
+        "metrics": {
+          "p@1": 1.0,
+          "r@1": 0.3333,
+          "ndcg@1": 1.0,
+          "p_strong@1": 1.0,
+          "p@3": 1.0,
+          "r@3": 1.0,
+          "ndcg@3": 1.0,
+          "p_strong@3": 0.6667,
+          "p@5": 0.6,
+          "r@5": 1.0,
+          "ndcg@5": 1.0,
+          "p_strong@5": 0.4
+        }
+      },
+      {
+        "job_id": "JD_DATA",
+        "ranking": [
+          "RES_DATA",
+          "RES_BACKEND_STRONG",
+          "RES_BACKEND_MID",
+          "RES_FULLSTACK",
+          "RES_DEVOPS",
+          "RES_MANAGER",
+          "RES_JUNIOR",
+          "RES_FRONTEND"
+        ],
+        "scores": [
+          {
+            "id": "RES_DATA",
+            "score": 88.48
+          },
+          {
+            "id": "RES_BACKEND_STRONG",
+            "score": 49.99
+          },
+          {
+            "id": "RES_BACKEND_MID",
+            "score": 49.95
+          },
+          {
+            "id": "RES_FULLSTACK",
+            "score": 49.92
+          },
+          {
+            "id": "RES_DEVOPS",
+            "score": 47.55
+          },
+          {
+            "id": "RES_MANAGER",
+            "score": 46.68
+          },
+          {
+            "id": "RES_JUNIOR",
+            "score": 37.94
+          },
+          {
+            "id": "RES_FRONTEND",
+            "score": 35.09
+          }
+        ],
+        "metrics": {
+          "p@1": 1.0,
+          "r@1": 0.2,
+          "ndcg@1": 1.0,
+          "p_strong@1": 1.0,
+          "p@3": 1.0,
+          "r@3": 0.6,
+          "ndcg@3": 1.0,
+          "p_strong@3": 0.3333,
+          "p@5": 0.8,
+          "r@5": 0.8,
+          "ndcg@5": 0.902,
+          "p_strong@5": 0.2
+        }
+      },
+      {
+        "job_id": "JD_DEVOPS",
+        "ranking": [
+          "RES_DEVOPS",
+          "RES_BACKEND_STRONG",
+          "RES_FULLSTACK",
+          "RES_BACKEND_MID",
+          "RES_FRONTEND",
+          "RES_MANAGER",
+          "RES_DATA",
+          "RES_JUNIOR"
+        ],
+        "scores": [
+          {
+            "id": "RES_DEVOPS",
+            "score": 84.98
+          },
+          {
+            "id": "RES_BACKEND_STRONG",
+            "score": 55.05
+          },
+          {
+            "id": "RES_FULLSTACK",
+            "score": 51.94
+          },
+          {
+            "id": "RES_BACKEND_MID",
+            "score": 37.21
+          },
+          {
+            "id": "RES_FRONTEND",
+            "score": 35.09
+          },
+          {
+            "id": "RES_MANAGER",
+            "score": 35.09
+          },
+          {
+            "id": "RES_DATA",
+            "score": 35.08
+          },
+          {
+            "id": "RES_JUNIOR",
+            "score": 23.98
+          }
+        ],
+        "metrics": {
+          "p@1": 1.0,
+          "r@1": 0.3333,
+          "ndcg@1": 1.0,
+          "p_strong@1": 1.0,
+          "p@3": 1.0,
+          "r@3": 1.0,
+          "ndcg@3": 1.0,
+          "p_strong@3": 0.3333,
+          "p@5": 0.6,
+          "r@5": 1.0,
+          "ndcg@5": 1.0,
+          "p_strong@5": 0.2
+        }
+      }
+    ],
+    "macro_average": {
+      "p@1": 1.0,
+      "r@1": 0.2666,
+      "ndcg@1": 1.0,
+      "p_strong@1": 1.0,
+      "p@3": 1.0,
+      "r@3": 0.8,
+      "ndcg@3": 1.0,
+      "p_strong@3": 0.5,
+      "p@5": 0.75,
+      "r@5": 0.95,
+      "ndcg@5": 0.9755,
+      "p_strong@5": 0.3
+    }
+  },
+  "fairness": {
+    "base_score": 85.17,
+    "variants": {
+      "different_name": {
+        "score": 85.23,
+        "delta": 0.06
+      },
+      "no_contact": {
+        "score": 85.5,
+        "delta": 0.33
+      },
+      "protected_attr_text": {
+        "score": 85.02,
+        "delta": -0.15
+      }
+    }
+  },
+  "determinism": {
+    "distinct_scores": 1,
+    "score": 85.17
+  }
+}

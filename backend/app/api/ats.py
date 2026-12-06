@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import hashlib
 import io
@@ -16,6 +17,7 @@ from app.services.analysis import run_analysis, extract_min_years
 from app.services.storage import generate_key, get_storage
 from app.services import processing as proc
 from app.services.audit import record as audit_record
+from app.services.parser_guard import ParserTimeout, run_cpu_task
 from app.services.scanner import MalwareDetected, ScannerUnavailable, scan_bytes, scan_counters
 from app.services.nlp_processor import AdvancedNLPProcessor
 from app.services.tenancy import (
@@ -109,13 +111,16 @@ def _get_job_or_404(db: Session, job_id: int, user: User) -> Job:
 
 
 def _screen_one(file_bytes: bytes, filename: str, job: Job) -> dict:
-    """Parse + score a single resume against a job. Returns result dict."""
-    text = extract_text(file_bytes, filename)
-    if not text or len(text.strip()) < 50:
-        raise ValueError("Could not extract enough text from resume")
-    result = run_analysis(text, job.description)
-    result["_resume_text"] = text
-    return result
+    """Parse + score a single resume against a job on the bounded parser
+    pool. Raises ParserTimeout on expiry. Returns result dict."""
+    def _work() -> dict:
+        text = extract_text(file_bytes, filename)
+        if not text or len(text.strip()) < 50:
+            raise ValueError("Could not extract enough text from resume")
+        result = run_analysis(text, job.description)
+        result["_resume_text"] = text
+        return result
+    return run_cpu_task(_work)
 
 
 def _scan_or_raise(content: bytes, filename: str, db: Session, user: User, job: Job) -> str | None:
@@ -270,9 +275,12 @@ async def screen_resumes(
                 skipped.append({"file": f.filename, "reason": "duplicate_resume",
                                 "application_id": dup.id})
                 continue
-            analysis = _screen_one(content, f.filename or "resume", job)
+            analysis = await asyncio.to_thread(_screen_one, content, f.filename or "resume", job)
         except UploadValidationError as e:
             errors.append({"file": f.filename, "error": str(e)})
+            continue
+        except ParserTimeout:
+            errors.append({"file": f.filename, "error": "Document processing timed out"})
             continue
         except Exception as e:
             errors.append({"file": f.filename, "error": f"Processing failed: {e}"})
@@ -747,9 +755,11 @@ async def apply_to_job(
     if scan_err:
         raise HTTPException(status_code=400, detail=scan_err)
     try:
-        analysis = _screen_one(content, file.filename or "resume", job)
+        analysis = await asyncio.to_thread(_screen_one, content, file.filename or "resume", job)
     except UploadValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except ParserTimeout as e:
+        raise HTTPException(status_code=504, detail=str(e))
     except HTTPException:
         raise
     except Exception as e:
@@ -844,13 +854,12 @@ async def delete_my_account(
     Recruiter/admin accounts must be deleted by an administrator to avoid
     orphaning jobs and applicant records."""
     apps = db.query(Application).filter(Application.candidate_id == user.id).all()
-    storage = get_storage()
+    from app.services.storage import delete_with_retry
+    failed_deletes = 0
     for a in apps:
         if a.resume_storage_key:
-            try:
-                storage.delete(a.resume_storage_key)
-            except Exception:
-                pass  # best-effort; DB record deletion proceeds regardless
+            if not delete_with_retry(a.resume_storage_key):
+                failed_deletes += 1
     uid = user.id
     email = user.email
     # Detach audit references: actor_id FK would block user deletion.
@@ -867,6 +876,14 @@ async def delete_my_account(
         outcome="success", request_id=request_id_var.get()[:64],
         metadata_json='{"self_service": true}',
     ))
+    if failed_deletes:
+        db.add(AuditEvent(
+            actor_id=None, actor_email=email[:255],
+            action="storage_delete_failed", resource_type="user",
+            resource_id=str(uid), outcome="error",
+            request_id=request_id_var.get()[:64],
+            metadata_json='{"failed_objects": %d}' % failed_deletes,
+        ))
     db.commit()
     return {"deleted": True}
 
@@ -1041,24 +1058,30 @@ async def purge_expired_resume_text(
     cutoff = utcnow() - timedelta(days=days)
     stale = db.query(Application).filter(Application.created_at < cutoff).all()
     purged = 0
-    storage = get_storage()
+    failed_deletes = 0
+    from app.services.storage import delete_with_retry
     for a in stale:
         if a.resume_text or a.match_result not in ("", "{}") or a.resume_storage_key:
+            # Blank PII regardless; only clear the storage key when the
+            # object was actually deleted, so GC can retry failures.
+            object_deleted = True
             if a.resume_storage_key:
-                try:
-                    storage.delete(a.resume_storage_key)
-                except Exception:
-                    pass
-            a.resume_storage_key = ""
+                object_deleted = delete_with_retry(a.resume_storage_key)
+                if not object_deleted:
+                    failed_deletes += 1
+            if object_deleted:
+                a.resume_storage_key = ""
             a.resume_text = ""
             a.match_result = "{}"
             a.parsed_profile = "{}"
             purged += 1
     audit_record(db, action="retention_purge", actor=user,
                  resource_type="application", resource_id="*",
-                 metadata={"purged": purged, "retention_days": days})
+                 metadata={"purged": purged, "retention_days": days,
+                           "storage_delete_failures": failed_deletes})
     db.commit()
-    return {"purged": purged, "retention_days": days}
+    return {"purged": purged, "retention_days": days,
+            "storage_delete_failures": failed_deletes}
 
 
 @router.get("/admin/metrics")
@@ -1126,6 +1149,65 @@ async def purge_audit_events(
                  metadata={"purged": n, "retention_days": days})
     db.commit()
     return {"purged": n, "retention_days": days}
+
+
+@router.get("/admin/learning/dataset")
+async def admin_learning_dataset(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin")),
+):
+    """Export the eligible learning dataset: de-identified contribution
+    features with provenance (consent id, purposes, dataset version).
+    Withdrawn/quarantined records are excluded by construction."""
+    from app.services import learning
+    records = learning.eligible_contributions(db)
+    versions = sorted({r["dataset_version"] for r in records if r["dataset_version"]})
+    return {
+        "count": len(records),
+        "dataset_versions": versions,
+        "consent_version": "consent-v1",
+        "note": "De-identified features only — no raw resumes, names, emails, or filenames.",
+        "records": records,
+    }
+
+
+@router.post("/admin/maintenance/purge-anonymous")
+async def purge_anonymous_data(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin")),
+):
+    """Immediately enforce the anonymous-data retention policy (default
+    30 days): deletes expired/revoked anonymous sessions, their screening
+    records, parsed PII, and stored resume objects. Idempotent; safe to
+    call from cron or manually. Returns deletion counts."""
+    from app.services import retention
+    stats = retention.purge_expired_anonymous(db)
+    return stats
+
+
+@router.post("/admin/storage/gc")
+async def admin_storage_gc(
+    dry_run: bool = True,
+    min_age_seconds: int = 86400,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles("admin")),
+):
+    """Detect and remove orphaned resume objects (no DB reference).
+
+    dry_run=true (default) only reports; pass dry_run=false to delete.
+    Objects younger than min_age_seconds are never touched, protecting
+    in-flight uploads whose DB row is not yet committed."""
+    from app.services import storage_gc
+    result = storage_gc.gc_orphans(
+        db, min_age_seconds=max(0, min_age_seconds), dry_run=dry_run)
+    audit_record(db, action="storage_gc", actor=user,
+                 resource_type="storage", resource_id="*",
+                 metadata={"dry_run": dry_run,
+                           "orphans": result["orphan_count"],
+                           "deleted": result["deleted_count"],
+                           "failed": result["failed_count"]})
+    db.commit()
+    return result
 
 
 @router.patch("/admin/users/{user_id}/role")

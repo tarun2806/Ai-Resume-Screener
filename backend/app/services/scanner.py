@@ -38,6 +38,12 @@ def scan_bytes(content: bytes) -> str:
     Raises MalwareDetected / ScannerUnavailable."""
     global _scan_ok, _scan_infected, _scan_errors
     if not settings.clamav_host:
+        # No scanner configured: "skipped" is NOT a clean result. When
+        # scanning is required, fail closed so uploads are rejected
+        # instead of silently bypassing malware protection.
+        if settings.clamav_required:
+            _scan_errors += 1
+            raise ScannerUnavailable("Malware scanner is not configured")
         return "skipped"
     try:
         with socket.create_connection(

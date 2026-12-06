@@ -136,7 +136,8 @@ def test_score_breakdown_components():
     keys = {c["key"] for c in out["score_breakdown"]}
     assert keys == {"skill_overlap", "preferred_match", "semantic_similarity",
                     "experience_fit", "education_fit"}
-    assert out["scoring_weights"]["skill_overlap"] == pytest.approx(0.35)
+    assert out["scoring_weights"]["skill_overlap"] == pytest.approx(0.45)
+    assert out["scoring_version"] == "scoring-v2"
     # Deterministic
     out2 = run_analysis(SAMPLE_RESUME, SAMPLE_JD)
     assert out["overall_score"] == out2["overall_score"]

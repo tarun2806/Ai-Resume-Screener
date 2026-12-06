@@ -39,6 +39,30 @@ class MatchingEvaluator:
         top_k_predictions = predicted_ranking[:k]
         return any(res_id in actual_relevant for res_id in top_k_predictions)
 
+    @staticmethod
+    def ndcg_at_k(grades: Dict[str, int], predicted_ranking: List[str], k: int) -> float:
+        """
+        Normalized Discounted Cumulative Gain @K.
+        `grades` maps item id -> graded relevance (0,1,2,...).
+        DCG = sum(rel_i / log2(i+1)); IDCG uses the ideal ordering.
+        """
+        import math
+
+        if k <= 0 or not grades:
+            return 0.0
+
+        def dcg(order: List[str]) -> float:
+            return sum(
+                grades.get(item_id, 0) / math.log2(i + 2)
+                for i, item_id in enumerate(order[:k])
+            )
+
+        ideal = sorted(grades, key=lambda i: grades[i], reverse=True)
+        ideal_dcg = dcg(ideal)
+        if ideal_dcg <= 0:
+            return 0.0
+        return dcg(predicted_ranking) / ideal_dcg
+
     def evaluate_model(self, evaluation_dataset: List[Dict[str, Any]], ks: List[int] = [1, 3, 5]) -> Dict[str, Any]:
         """
         Evaluates the model across an entire dataset for various K values.

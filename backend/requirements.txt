@@ -1,16 +1,30 @@
-fastapi
-uvicorn[standard]
-python-multipart
-pydantic
-pydantic-settings
-email-validator
-scikit-learn
-pymupdf
-python-docx
-python-dotenv
-slowapi
-pyjwt
-sqlalchemy
-alembic
-psycopg[binary]
-boto3
+fastapi>=0.128.0
+uvicorn[standard]>=0.40.0
+# python-multipart <0.0.31 has multiple PYSEC-2026 advisories (DoS,
+# boundary parsing). Floor pinned per Phase 9 dependency audit.
+python-multipart>=0.0.31
+pydantic>=2.12.5
+# pydantic-settings <2.14.2: CVE-2026-58203
+pydantic-settings>=2.14.2
+email-validator>=2.0.0
+scikit-learn>=1.8.0
+# PyMuPDF 2.x is a new major line with a different dependency tree
+# (onnxruntime, pymupdf4llm) and an unverified API surface; the parser is
+# tested against the 1.x `fitz` API, so stay on the 1.x line until v2 is
+# explicitly evaluated.
+pymupdf>=1.27.0,<2
+python-docx>=1.2.0
+# python-dotenv <1.2.2: PYSEC-2026-2270
+python-dotenv>=1.2.2
+slowapi>=0.1.9
+# redis-py is required only when RATE_LIMIT_STORAGE_URI uses a redis:// URI;
+# the limits library loads it lazily, but it is a runtime dependency for
+# multi-instance deployments.
+redis>=5.0
+# PyJWT <2.15.0: multiple PYSEC-2026 advisories incl. algorithm-confusion
+# and key-handling issues. Floor pinned per Phase 9 dependency audit.
+pyjwt>=2.15.0
+sqlalchemy>=2.0.45
+alembic>=1.18.0
+psycopg[binary]>=3.2.0
+boto3>=1.44.4

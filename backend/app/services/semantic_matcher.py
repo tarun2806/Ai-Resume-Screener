@@ -6,6 +6,27 @@ from app.ml.skill_vocabulary import canonical_skill
 from app.ml.ontology import related_skills_for
 
 
+_DEGREE_PATTERNS = [
+    (3, r"ph\.?d\.?|doctorate|doctoral"),
+    (2, r"master'?s?|\bm\.?[a-z]\.?\b|mba|m\.?tech|m\.?e\.?|m\.?sc\.?|m\.?s\.?|"
+         r"m\.?com|mp hil|mphil"),
+    (1, r"bachelor'?s?|\bb\.?[a-z]\.?\b|b\.?tech|b\.?e\.?|b\.?sc\.?|b\.?s\.?|"
+         r"b\.?com|bba"),
+]
+
+
+def _degree_level(edu_text: str) -> int:
+    """Highest degree level mentioned: 0 none, 1 bachelor-ish, 2 master-ish,
+    3 phd-ish. Deterministic regex over the resume's education text."""
+    if not edu_text:
+        return 0
+    best = 0
+    for level, pat in _DEGREE_PATTERNS:
+        if re.search(pat, edu_text, re.I):
+            best = max(best, level)
+    return best
+
+
 def _text_cosine(text1: str, text2: str) -> float:
     """
     Deterministic semantic similarity via TF-IDF cosine.
@@ -135,18 +156,21 @@ class SemanticMatcher:
         # 4. Education / qualification fit.
         # required_degree comes from JD parsing ("bachelor"/"master"/"phd"/None).
         # Neutral rule: no degree requirement in JD -> 1.0 (no penalty).
+        # Degree levels are compared hierarchically: a master's satisfies a
+        # bachelor's requirement; abbreviations (B.S., M.B.A., Ph.D.) count.
         required_degree = (jd_data.get("required_degree") or "").lower().strip()
         edu_text = (resume_data.get("education_text") or "").lower()
         if not required_degree:
             education_fit = 1.0
-        elif not edu_text:
-            education_fit = 0.0  # required but nothing found in resume
-        elif required_degree in edu_text or "phd" in edu_text or "doctorate" in edu_text:
-            education_fit = 1.0
-        elif required_degree == "master" and "bachelor" in edu_text:
-            education_fit = 0.5  # bachelor's does not satisfy a master's req
         else:
-            education_fit = 0.7
+            actual_level = _degree_level(edu_text)
+            req_level = {"bachelor": 1, "master": 2, "phd": 3}.get(required_degree, 0)
+            if actual_level == 0:
+                education_fit = 0.0  # required but no degree detected
+            elif actual_level >= req_level:
+                education_fit = 1.0
+            else:
+                education_fit = 0.5  # one level below requirement
 
         w = self.weights
         final_score = (

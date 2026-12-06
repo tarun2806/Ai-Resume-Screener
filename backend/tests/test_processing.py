@@ -29,9 +29,14 @@ MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 def _docx_bytes(marker: str) -> bytes:
-    """Unique valid .docx per marker so content hashes differ."""
+    """Unique valid .docx per marker so content hashes differ.
+    Core timestamps are pinned so identical markers yield identical bytes
+    (required for content-hash dedupe tests)."""
     import docx, io
+    from datetime import datetime
     d = docx.Document()
+    d.core_properties.created = datetime(2020, 1, 1)
+    d.core_properties.modified = datetime(2020, 1, 1)
     d.add_paragraph(f"Unique Candidate {marker}")
     d.add_paragraph("Python FastAPI PostgreSQL Docker REST APIs backend engineer 3 years experience")
     buf = io.BytesIO()
@@ -123,7 +128,11 @@ def test_duplicate_upload_does_not_create_second_application(env):
 
 def test_sync_screen_also_dedupes(env):
     tok, job = env["a"]["token"], env["job_a"]
-    dup_bytes = _docx_bytes("dup")
+    dup_bytes = _docx_bytes("syncdup")
+    # First sync upload creates the application; identical bytes must dedupe.
+    r1 = client.post(f"/api/v1/ats/jobs/{job}/screen",
+                     files={"files": ("dup.docx", dup_bytes, MIME)}, headers=_auth(tok))
+    assert r1.status_code == 200
     r = client.post(f"/api/v1/ats/jobs/{job}/screen",
                     files={"files": ("dup.docx", dup_bytes, MIME)}, headers=_auth(tok))
     assert r.status_code == 200

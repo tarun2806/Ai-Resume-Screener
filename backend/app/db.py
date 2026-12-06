@@ -193,6 +193,90 @@ class AuditEvent(Base):
     created_at = Column(DateTime, default=utcnow, index=True)
 
 
+class AnonymousSession(Base):
+    """Visitor session for public (no-login) screening.
+
+    The raw bearer token is never stored — only its SHA-256 hash. Sessions
+    expire and can be revoked; all public screenings are bound to the
+    session that created them."""
+    __tablename__ = "anonymous_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    created_at = Column(DateTime, default=utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    last_activity_at = Column(DateTime, nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+
+    screenings = relationship("PublicScreening", back_populates="session",
+                              cascade="all, delete-orphan")
+
+
+class PublicScreening(Base):
+    """One anonymous resume-vs-JD screening result, owned by a session."""
+    __tablename__ = "public_screenings"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("anonymous_sessions.id"),
+                        nullable=False, index=True)
+    resume_filename = Column(String(255), default="")
+    resume_storage_key = Column(String(300), default="", index=True)
+    content_hash = Column(String(64), default="", index=True)
+    job_description = Column(Text, default="")
+    resume_text = Column(Text, default="")
+    parsed_profile = Column(Text, default="{}")   # JSON
+    match_result = Column(Text, default="{}")      # JSON
+    score = Column(Float, default=0.0, index=True)
+    verdict = Column(String(40), default="")
+    created_at = Column(DateTime, default=utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+    session = relationship("AnonymousSession", back_populates="screenings")
+
+
+class LearningConsent(Base):
+    """Append-only consent record for voluntary learning contribution.
+
+    Scoped to an anonymous session (the data subject's own session).
+    Purposes are separate: 'resume_parsing' and 'job_matching'.
+    Status: granted | declined | withdrawn. Rows are never updated in
+    place for grant/decline — withdrawal sets status + withdrawn_at."""
+    __tablename__ = "learning_consents"
+
+    CONSENT_VERSION = "consent-v1"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("anonymous_sessions.id"),
+                        nullable=False, index=True)
+    purpose = Column(String(40), nullable=False)          # resume_parsing | job_matching
+    status = Column(String(20), nullable=False)           # granted | declined | withdrawn
+    consent_version = Column(String(20), default=CONSENT_VERSION)
+    created_at = Column(DateTime, default=utcnow)
+    withdrawn_at = Column(DateTime, nullable=True)
+
+
+class LearningContribution(Base):
+    """De-identified snapshot of a screening eligible for learning use.
+
+    Contains ONLY derived features — never raw resume text, names, emails,
+    filenames, or free-text education (quasi-identifiers)."""
+    __tablename__ = "learning_contributions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("anonymous_sessions.id"),
+                        nullable=False, index=True)
+    screening_id = Column(Integer, ForeignKey("public_screenings.id"),
+                          nullable=False, index=True)
+    consent_id = Column(Integer, ForeignKey("learning_consents.id"),
+                        nullable=True, index=True)
+    purposes = Column(Text, default="[]")        # JSON list of consented purposes
+    features = Column(Text, default="{}")        # JSON de-identified feature vector
+    dataset_version = Column(String(40), default="")
+    status = Column(String(20), default="eligible", index=True)  # eligible|withdrawn|deleted
+    created_at = Column(DateTime, default=utcnow)
+    updated_at = Column(DateTime, default=utcnow, onupdate=utcnow)
+
+
 class WorkerHeartbeat(Base):
     """Liveness/counters for standalone worker processes. One row per
     worker instance (worker_id = hostname-pid); the API reads these to

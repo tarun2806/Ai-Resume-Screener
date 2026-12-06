@@ -56,6 +56,32 @@ class Settings(BaseSettings):
     # Public demo mode: when false, all resume-upload endpoints reject
     # requests. Local Docker deployments leave this enabled.
     uploads_enabled: bool = os.getenv("UPLOADS_ENABLED", "true").lower() != "false"
+    # Anonymous public-screening sessions: token TTL in days. Screening
+    # records inherit this expiry; a sweeper (Phase 3) enforces deletion.
+    anon_session_ttl_days: int = int(os.getenv("ANON_SESSION_TTL_DAYS", "30"))
+    # Upload/parser guardrails (applied to anonymous public screening).
+    anon_max_screenings_per_session: int = int(os.getenv("ANON_MAX_SCREENINGS", "20"))
+    parser_timeout_seconds: float = float(os.getenv("PARSER_TIMEOUT_SECONDS", "30"))
+    parser_max_workers: int = int(os.getenv("PARSER_MAX_WORKERS", "2"))
+    max_extracted_chars: int = int(os.getenv("MAX_EXTRACTED_CHARS", "200000"))
+    # How often the worker checks for expired anonymous data (seconds).
+    anon_sweep_interval_seconds: int = int(os.getenv("ANON_SWEEP_INTERVAL_SECONDS", "300"))
+    # Abuse-prevention guardrails.
+    max_request_bytes: int = int(os.getenv("MAX_REQUEST_BYTES", str(10 * 1024 * 1024)))
+    max_jd_chars: int = int(os.getenv("MAX_JD_CHARS", "50000"))
+    # DOCX (ZIP) decompression-bomb guardrails. Checked from archive
+    # metadata before any entry is decompressed.
+    max_zip_entries: int = int(os.getenv("MAX_ZIP_ENTRIES", "2000"))
+    max_zip_uncompressed_mb: int = int(os.getenv("MAX_ZIP_UNCOMPRESSED_MB", "50"))
+    max_zip_ratio: float = float(os.getenv("MAX_ZIP_RATIO", "100"))
+    rate_limit_public_read: str = os.getenv("RATE_LIMIT_PUBLIC_READ", "120/minute")
+    rate_limit_public_write: str = os.getenv("RATE_LIMIT_PUBLIC_WRITE", "30/minute")
+    rate_limit_demo: str = os.getenv("RATE_LIMIT_DEMO", "60/minute")
+    # Shared rate-limit backend, e.g. redis://host:6379/0. Empty = per-process
+    # memory, which is only correct for a single instance. When a shared
+    # backend is unreachable, slowapi falls back to per-process in-memory
+    # limits (still enforced, but no longer shared across instances).
+    rate_limit_storage_uri: str = os.getenv("RATE_LIMIT_STORAGE_URI", "")
 
     @property
     def is_production(self) -> bool:
@@ -92,11 +118,17 @@ class Settings(BaseSettings):
 #   - preferred_match with no preferred skills in JD -> equals skill_overlap
 #   - education_fit with no degree requirement in JD -> 1.0
 #   - experience_fit with unknown candidate years -> 0.5
+# v2 (eval-validated): semantic_similarity reduced 0.30 -> 0.15 because
+# TF-IDF cosine on full resume/JD text saturates near 0.25 even for strong
+# matches, compressing all scores; skill_overlap and experience_fit are the
+# more reliable signals. Ranking metrics unchanged (see eval/reports/).
+SCORING_VERSION = "scoring-v2"
+
 DEFAULT_SCORING_WEIGHTS = {
-    "skill_overlap": 0.35,
+    "skill_overlap": 0.45,
     "preferred_match": 0.05,
-    "semantic_similarity": 0.30,
-    "experience_fit": 0.15,
+    "semantic_similarity": 0.15,
+    "experience_fit": 0.20,
     "education_fit": 0.15,
 }
 

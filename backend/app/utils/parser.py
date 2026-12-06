@@ -1,4 +1,4 @@
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF (the `fitz` import name is deprecated)
 import docx
 import io
 import os
@@ -7,7 +7,7 @@ from typing import List, Optional
 def extract_text_from_pdf(file_bytes: bytes) -> str:
     """Extract text from PDF using PyMuPDF."""
     text = ""
-    with fitz.open(stream=file_bytes, filetype="pdf") as doc:
+    with pymupdf.open(stream=file_bytes, filetype="pdf") as doc:
         for page in doc:
             text += page.get_text()
     return text

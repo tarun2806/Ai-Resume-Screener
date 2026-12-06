@@ -126,6 +126,10 @@ class ResumeParser:
         return match.group(0) if match else None
 
     def _extract_phone(self, text: str) -> Optional[str]:
+        # International format first (+CC ...), then US-style 10-digit.
+        intl = re.search(r"\+\d{1,3}[\d\s().\-]{7,17}\d", text)
+        if intl:
+            return intl.group(0).strip()
         match = re.search(
             r"(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}", text
         )
@@ -136,7 +140,8 @@ class ResumeParser:
     def _extract_education(self, text: str) -> List[str]:
         edu_keywords = [
             "bachelor", "master", "phd", "ph.d", "b.tech", "m.tech", "b.e", "m.e",
-            "b.sc", "m.sc", "mba", "bca", "mca", "degree", "university", "college",
+            "b.sc", "m.sc", "b.s", "m.s", "b.a", "m.a", "b.com", "m.com",
+            "mba", "bca", "mca", "degree", "university", "college",
             "diploma", "associate",
         ]
         lines = text.split("\n")
@@ -205,10 +210,12 @@ class ResumeParser:
                     seen_ranges.add(key)
                     ranges.append(m.group(0))
 
-        total = 0.0
-        parsed_any = False
+        # Convert ranges to (start, end) year intervals, then take the UNION
+        # of intervals. Summing double-counts abutting/concurrent roles
+        # (e.g. "2017-2019" + "2019-Present" counted 2019 twice) and ignores
+        # career gaps; the union measures elapsed professional span.
+        intervals = []
         current_year = datetime.now().year
-
         for r in ranges:
             years = [int(y) for y in re.findall(self._YEAR, r)]
             if not years:
@@ -217,13 +224,18 @@ class ResumeParser:
             end = max(years) if len(years) > 1 else current_year
             if "present" in r.lower() or "current" in r.lower() or "now" in r.lower():
                 end = current_year
-            span = end - start
-            if 0 <= span <= 60:
-                total += span
-                parsed_any = True
+            if 0 <= end - start <= 60:
+                intervals.append((start, end))
 
-        if parsed_any:
-            # Avoid double counting nested/overlapping ranges: cap at a sane max
+        if intervals:
+            intervals.sort()
+            merged = [list(intervals[0])]
+            for start, end in intervals[1:]:
+                if start <= merged[-1][1]:  # overlap or abut -> merge
+                    merged[-1][1] = max(merged[-1][1], end)
+                else:
+                    merged.append([start, end])
+            total = float(sum(e - s for s, e in merged))
             return {
                 "total_years": round(min(total, 45.0), 1),
                 "date_ranges": ranges[:10],

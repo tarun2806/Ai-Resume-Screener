@@ -26,6 +26,7 @@ from app.db import (
     Application, Job, ProcessingJob, SessionLocal, WorkerHeartbeat, get_db, utcnow,
 )
 from app.services.analysis import run_analysis
+from app.services.parser_guard import run_cpu_task
 from app.services.storage import get_storage
 from app.services.audit import record as audit_record
 from app.utils.parser import extract_text
@@ -256,11 +257,15 @@ def process_job(job_id: int) -> str:
 
         try:
             content = get_storage().get(job.storage_key)
-            validate_upload(app.resume_filename or "resume.pdf", content)
-            text = extract_text(content, app.resume_filename or "resume.pdf")
-            if not text or len(text.strip()) < 50:
-                raise ValueError("Could not extract enough text from resume")
-            analysis = run_analysis(text, ats_job.description)
+
+            def _parse_and_score() -> tuple[str, dict]:
+                validate_upload(app.resume_filename or "resume.pdf", content)
+                t = extract_text(content, app.resume_filename or "resume.pdf")
+                if not t or len(t.strip()) < 50:
+                    raise ValueError("Could not extract enough text from resume")
+                return t, run_analysis(t, ats_job.description)
+
+            text, analysis = run_cpu_task(_parse_and_score)
         except Exception as e:
             _fail_or_retry(db, job, e)
             return job.status
@@ -376,6 +381,11 @@ def worker_loop() -> None:
                 db.close()
         except Exception:
             log.exception("worker heartbeat failed")
+        try:
+            from app.services import retention
+            retention.maybe_sweep()
+        except Exception:
+            log.exception("retention sweep failed")
         _worker_stop.wait(settings.worker_poll_seconds)
 
 

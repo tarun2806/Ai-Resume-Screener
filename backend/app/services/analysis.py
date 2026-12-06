@@ -5,7 +5,7 @@ from app.services.nlp_processor import AdvancedNLPProcessor
 from app.services.semantic_matcher import SemanticMatcher
 from app.services.career_assistant import CareerAssistant
 from app.ml.skill_vocabulary import canonical_skill, find_skills_in_text, CANONICAL_TO_ALIASES
-from app.config import get_scoring_weights
+from app.config import get_scoring_weights, SCORING_VERSION
 
 _processor = AdvancedNLPProcessor()
 _matcher = SemanticMatcher()
@@ -98,8 +98,11 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
 
     preferred_skills = extract_preferred_skills(jd_text)
     required_degree = extract_required_degree(jd_text)
+    # process_resume returns education as a joined string; the parsed list
+    # lives in expert_data. Iterate the list, never the string (iterating a
+    # string yields characters and garbles the text).
     resume_edu_text = " ".join(
-        str(e) for e in (resume_data.get("education") or [])
+        str(e) for e in (resume_data.get("expert_data", {}).get("education") or [])
     ) or ""
 
     match_result = _matcher.score_candidate(
@@ -223,6 +226,7 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
         },
         "score_breakdown": score_breakdown,
         "scoring_weights": weights,
+        "scoring_version": SCORING_VERSION,
         "preferred_skills": preferred_skills,
         "preferred_skills_matched": pref_matched,
         "explanation": explanation,
