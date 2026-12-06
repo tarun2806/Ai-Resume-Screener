@@ -310,3 +310,18 @@ def test_public_config_reports_scan_state():
     assert r.status_code == 200
     assert r.json()["malware_scanning"] in (
         "disabled", "optional", "required", "unavailable_required")
+
+
+@pytest.mark.parametrize("host,required,expected", [
+    ("", False, "disabled"),
+    ("", True, "unavailable_required"),
+    ("clamav", False, "optional"),
+    ("clamav", True, "required"),
+])
+def test_public_config_scan_state_matrix(monkeypatch, host, required, expected):
+    """Every scanner configuration must surface an accurate status."""
+    monkeypatch.setattr(settings, "clamav_host", host)
+    monkeypatch.setattr(settings, "clamav_required", required)
+    r = client.get("/api/v1/config")
+    assert r.status_code == 200
+    assert r.json()["malware_scanning"] == expected

@@ -9,6 +9,7 @@ import {
   type ResumeDocument, type ResumeDocumentMeta, type ResumeSuggestion,
 } from '../lib/api';
 import { usePublicConfig } from '../hooks/usePublicConfig';
+import { ScannerStatusNote } from './ScannerStatusNote';
 
 export interface BuilderSeed {
   file: File;
@@ -127,7 +128,7 @@ export default function ResumeBuilder({ seed, onSeedConsumed }: {
   seed?: BuilderSeed | null;
   onSeedConsumed?: () => void;
 }) {
-  const { uploads_enabled: uploadsEnabled } = usePublicConfig();
+  const { uploads_enabled: uploadsEnabled, malware_scanning } = usePublicConfig();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [doc, setDoc] = useState<ResumeDocument | null>(null);
@@ -285,6 +286,7 @@ export default function ResumeBuilder({ seed, onSeedConsumed }: {
 
       {!doc ? (
         <div className="space-y-3">
+          <ScannerStatusNote malware_scanning={malware_scanning} />
           <label htmlFor="builder-resume" className="block">
             <span className="text-xs font-semibold text-slate-400">Resume (PDF or DOCX, max 5 MB)</span>
             <input

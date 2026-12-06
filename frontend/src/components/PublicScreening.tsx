@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { publicApi, consentApi, type PublicScreening, type ConsentState } from '../lib/api';
 import { usePublicConfig } from '../hooks/usePublicConfig';
+import { ScannerStatusNote } from './ScannerStatusNote';
 
 // ---- typed views over the analysis payload (all fields optional: the
 // parser only reports what it actually found — nothing is fabricated) ----
@@ -245,11 +246,7 @@ export default function PublicScreening({ onImprove }: {
         </p>
       ) : (
         <>
-        {malware_scanning === 'disabled' && (
-          <p className="text-sm text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-            File scanning is not enabled in this environment — upload only documents you trust.
-          </p>
-        )}
+        <ScannerStatusNote malware_scanning={malware_scanning} />
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* Input column */}
           <div className="space-y-3">

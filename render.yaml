@@ -6,12 +6,20 @@
 # - Frontend deploys separately to Vercel; set VITE_API_BASE_URL to
 #   https://<this-service>.onrender.com/api/v1 at build time and set
 #   ALLOWED_ORIGINS below to the exact Vercel origin (CORS, no wildcard).
-# - UPLOADS_ENABLED gates the public anonymous screening feature. Only set
-#   "true" together with a reachable clamd (CLAMAV_HOST/CLAMAV_PORT) or
-#   accept that uploads are stored UN scanned (CLAMAV_REQUIRED=false fails
-#   open with a logged warning). Recommended: run a private clamd service
-#   (e.g. clamav/clamav container) and point CLAMAV_HOST at it, then set
-#   CLAMAV_REQUIRED=true.
+# - UPLOADS_ENABLED gates the public anonymous screening feature. Per policy,
+#   uploads must NEVER run without mandatory malware scanning: only set
+#   UPLOADS_ENABLED="true" after CLAMAV_HOST points at a reachable clamd AND
+#   CLAMAV_REQUIRED="true" is set (fail closed — uploads are rejected with
+#   503 whenever the scanner is unreachable, never parsed unscanned).
+# - CLAMAV: Render has no managed ClamAV. Run a private service from the
+#   official image (clamav/clamav, port 3310, persistent volume for
+#   /var/lib/clamav signatures) in the SAME region, NOT exposed publicly.
+#   Private services are reachable from this web service over Render's
+#   private network at <service-name>:3310 — set CLAMAV_HOST accordingly.
+#   Verify reachability (clamd PING/INSTREAM) and run an EICAR upload test
+#   before enabling UPLOADS_ENABLED. Signature updates: the image's
+#   freshclam daemon updates daily.cld automatically; the volume persists
+#   them across deploys.
 # - plan: free spins down after inactivity; the first request after idle
 #   takes ~30-60s. Retention sweeps only run while the service is awake —
 #   for guaranteed cleanup also schedule POST /api/v1/ats/admin/maintenance/
@@ -55,13 +63,15 @@ services:
       - key: AWS_SECRET_ACCESS_KEY
         sync: false
       - key: CLAMAV_HOST
-        sync: false # e.g. private clamd service hostname; leave empty = scanning disabled
+        sync: false # private clamd hostname:port target, e.g. clamav:3310 — empty + REQUIRED=true = all uploads 503
       - key: CLAMAV_PORT
         value: "3310"
       - key: CLAMAV_REQUIRED
-        value: "false" # set "true" once CLAMAV_HOST points at a live clamd (fail closed)
+        sync: false # MUST be "true" in production — fail closed, never parse unscanned uploads
+      - key: CLAMAV_TIMEOUT_SECONDS
+        value: "15"
       - key: UPLOADS_ENABLED
-        sync: false # "true" only with ClamAV configured, or accept unscanned uploads
+        sync: false # "true" ONLY after clamd is reachable and EICAR rejection verified
       - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_PASSWORD

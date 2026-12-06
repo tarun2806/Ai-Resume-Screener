@@ -35,8 +35,20 @@ services:
     image: clamav/clamav:1.4
     environment:
       CLAMAV_NO_MILTERD: "true"
+    # Loopback-only publish so a host-run dev API can reach clamd without
+    # exposing the daemon beyond this machine. Compose-internal services
+    # use the `clamav` hostname on the private network instead.
+    ports:
+      - "127.0.0.1:3310:3310"
     volumes:
       - clamavdata:/var/lib/clamav
+    healthcheck:
+      # clamdcheck.sh exits non-zero until clamd is loaded and answering PING.
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
     restart: unless-stopped
 
   migrate:
@@ -78,7 +90,7 @@ services:
       migrate:
         condition: service_completed_successfully
       clamav:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=5).status==200 else 1)\""]
       interval: 15s
@@ -97,7 +109,7 @@ services:
       migrate:
         condition: service_completed_successfully
       clamav:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "python -c \"from datetime import timedelta;from app.db import SessionLocal,WorkerHeartbeat,utcnow;db=SessionLocal();ok=db.query(WorkerHeartbeat).filter(WorkerHeartbeat.last_tick_at>utcnow()-timedelta(seconds=90)).count()>0;db.close();raise SystemExit(0 if ok else 1)\""]
       interval: 30s
