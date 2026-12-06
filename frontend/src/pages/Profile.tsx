@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Save, AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { profileApi, type ProfileSections } from '../lib/api';
+import { Loader2, Save, AlertTriangle, CheckCircle2, FileUp } from 'lucide-react';
+import { libraryApi, profileApi, type LibraryResume, type ProfileSections } from '../lib/api';
 
 const SECTION_FIELDS: { key: string; label: string; hint: string }[] = [
   { key: 'personal', label: 'Personal information', hint: 'name, headline, location…' },
@@ -95,12 +95,17 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resumes, setResumes] = useState<LibraryResume[]>([]);
+  const [importId, setImportId] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
 
   useEffect(() => {
     profileApi.get()
       .then((p) => { setSections(p.sections); setPct(p.completion_pct); })
       .catch(() => setError('Could not load profile.'))
       .finally(() => setLoading(false));
+    libraryApi.list().then(setResumes).catch(() => {});
   }, []);
 
   const save = async () => {
@@ -121,6 +126,41 @@ export default function Profile() {
 
   const setSection = (key: string, v: unknown) =>
     setSections((s) => ({ ...s, [key]: v }));
+
+  const isEmptySection = (v: unknown): boolean =>
+    v == null
+    || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0)
+    || (Array.isArray(v) && v.length === 0);
+
+  // Pre-fill empty sections from a library resume's parsed content.
+  // Existing profile data always wins — nothing is overwritten.
+  const doImport = async () => {
+    const id = Number(importId);
+    if (!id || importing) return;
+    setImporting(true);
+    setError(null);
+    setImportNotice(null);
+    try {
+      const res = await profileApi.importResume(id);
+      let filled = 0;
+      setSections((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of Object.entries(res.sections)) {
+          if (isEmptySection(next[k])) { next[k] = v; filled += 1; }
+        }
+        return next;
+      });
+      setImportNotice(
+        filled > 0
+          ? `Imported ${filled} section${filled === 1 ? '' : 's'} from "${res.filename}" — review below and save.`
+          : `"${res.filename}" had no new sections to import — your existing profile was kept.`,
+      );
+    } catch {
+      setError('Import failed — the resume may not have parsed content.');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   if (loading) {
     return <div className="flex justify-center py-24"><Loader2 className="w-6 h-6 animate-spin text-cyan-400" /></div>;
@@ -147,6 +187,28 @@ export default function Profile() {
           </button>
         </div>
       </div>
+
+      {resumes.length > 0 && (
+        <div className="glass-panel p-4 flex flex-wrap items-center gap-3">
+          <FileUp className="w-4 h-4 text-cyan-400 shrink-0" />
+          <p className="text-xs text-slate-300 flex-1 min-w-[180px]">
+            Import from a resume — fills only <span className="font-semibold">empty</span> sections; your existing data is kept.
+          </p>
+          <select value={importId} onChange={(e) => setImportId(e.target.value)}
+                  className="rounded-lg bg-white/5 border border-white/10 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-cyan-500/50">
+            <option value="">Choose resume…</option>
+            {resumes.map((r) => (
+              <option key={r.id} value={r.id}>{r.filename}</option>
+            ))}
+          </select>
+          <button onClick={doImport} disabled={!importId || importing}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/25 text-[11px] font-bold text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-40">
+            {importing ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileUp className="w-3 h-3" />}
+            Import
+          </button>
+        </div>
+      )}
+      {importNotice && <p className="text-xs text-emerald-400">{importNotice}</p>}
 
       {saved && <p className="text-xs text-emerald-400 flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" />Profile saved.</p>}
       {error && <p className="text-xs text-rose-400 flex items-center gap-1.5"><AlertTriangle className="w-3.5 h-3.5" />{error}</p>}

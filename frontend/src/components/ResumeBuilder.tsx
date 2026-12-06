@@ -5,7 +5,7 @@ import {
   AlertTriangle, Wand2, Undo2, Redo2,
 } from 'lucide-react';
 import {
-  applicantResumeApi,
+  applicantResumeApi, profileApi,
   type ApplicantResumeDocumentMeta, type DocumentKind, type ResumeDocument, type ResumeSuggestion,
 } from '../lib/api';
 import { usePublicConfig } from '../hooks/usePublicConfig';
@@ -172,11 +172,17 @@ export default function ResumeBuilder({ seed, onSeedConsumed }: {
   const [generated, setGenerated] = useState<ApplicantResumeDocumentMeta[]>([]);
   const [preview, setPreview] = useState<{ id: number; url: string } | null>(null);
   const handledSeed = useRef<number>(-1);
+  // Career profile sections — supporting context for suggestions
+  // (verified profile facts only; fetched once, failure is non-fatal).
+  const profileRef = useRef<Record<string, unknown> | null>(null);
+  useEffect(() => {
+    profileApi.get().then((p) => { profileRef.current = p.sections; }).catch(() => {});
+  }, []);
 
   const loadSuggestions = useCallback(async (d: ResumeDocument, ctx: Record<string, unknown> | null) => {
     setSugLoading(true);
     try {
-      setSuggestions(await applicantResumeApi.suggestions(d, ctx));
+      setSuggestions(await applicantResumeApi.suggestions(d, ctx, profileRef.current));
     } catch {
       setSuggestions([]);
     } finally {

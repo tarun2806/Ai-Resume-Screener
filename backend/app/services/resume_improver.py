@@ -178,13 +178,58 @@ def _section_prompts(document: Dict[str, Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def _profile_skill_terms(profile: Optional[Dict[str, Any]]) -> List[str]:
+    """Extract skill strings from a career-profile sections dict.
+
+    Tolerant of the shapes the profile editor produces
+    ({"skills": {"items": [...]}} or a bare list)."""
+    if not isinstance(profile, dict):
+        return []
+    skills = profile.get("skills")
+    if isinstance(skills, dict):
+        skills = skills.get("items") or skills.get("skills") or []
+    if not isinstance(skills, list):
+        return []
+    return [str(s).strip() for s in skills
+            if isinstance(s, str) and s.strip()][:50]
+
+
+def _profile_prompts(document: Dict[str, Any],
+                     profile: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Surface skills present in the career profile but absent from the
+    resume as *prompts* — the applicant verifies before adding; nothing
+    is inserted automatically."""
+    doc_skills = {str(s).lower() for s in (document.get("skills") or [])}
+    out: List[Dict[str, Any]] = []
+    for skill in _profile_skill_terms(profile):
+        if len(out) >= 3:
+            break
+        if skill.lower() in doc_skills:
+            continue
+        out.append({
+            "kind": "add_content_prompt",
+            **_meta("missing_evidence", "low"),
+            "section": "skills",
+            "skill": skill,
+            "rationale": (
+                f"Your career profile lists '{skill}' but it doesn't "
+                "appear on this resume — add it only if it's accurate "
+                "and relevant to the target role."
+            ),
+        })
+    return out
+
+
 def generate_suggestions(document: Dict[str, Any],
-                         analysis: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+                         analysis: Optional[Dict[str, Any]] = None,
+                         profile: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
     """Produce reviewable suggestions for a ResumeDocument.
 
     ``analysis`` is the run_analysis() output for the same resume+JD when
     available — it supplies the JD skill terms used for bullet ordering
-    and the missing-skills prompts. All output is deterministic.
+    and the missing-skills prompts. ``profile`` is the applicant's career
+    profile sections, used only to prompt about verified profile facts.
+    All output is deterministic.
     """
     suggestions: List[Dict[str, Any]] = []
 
@@ -216,6 +261,9 @@ def generate_suggestions(document: Dict[str, Any],
 
     # 5. Incomplete-section prompts.
     suggestions.extend(_section_prompts(document))
+
+    # 6. Career-profile evidence prompts (verified profile facts only).
+    suggestions.extend(_profile_prompts(document, profile))
 
     for n, s in enumerate(suggestions):
         s.setdefault("id", f"sug-{n}")

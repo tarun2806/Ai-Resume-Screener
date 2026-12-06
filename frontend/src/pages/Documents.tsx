@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FileText, Loader2, Trash2, Eye, Download, Pencil } from 'lucide-react';
+import { FileText, Loader2, Trash2, Eye, Download, Pencil, BarChart3 } from 'lucide-react';
 import { applicantResumeApi, type ApplicantResumeDocumentMeta } from '../lib/api';
 
 const KIND_LABELS: Record<string, string> = {
@@ -8,7 +8,10 @@ const KIND_LABELS: Record<string, string> = {
   export: 'Export',
 };
 
-export default function Documents({ onEdit }: { onEdit: (doc: ApplicantResumeDocumentMeta) => void }) {
+export default function Documents({ onEdit, onAnalyze }: {
+  onEdit: (doc: ApplicantResumeDocumentMeta) => void;
+  onAnalyze?: (doc: ApplicantResumeDocumentMeta) => void;
+}) {
   const [docs, setDocs] = useState<ApplicantResumeDocumentMeta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,6 +86,10 @@ export default function Documents({ onEdit }: { onEdit: (doc: ApplicantResumeDoc
                 </p>
               </div>
               <div className="flex items-center gap-1">
+                {onAnalyze && (
+                  <button onClick={() => onAnalyze(d)} title="Analyse this version against a job description"
+                          className="p-1.5 rounded-lg text-muted hover:text-cyan-300 hover:bg-cyan-500/10"><BarChart3 className="w-3.5 h-3.5" /></button>
+                )}
                 <button onClick={() => onEdit(d)} title="Open in editor"
                         className="p-1.5 rounded-lg text-muted hover:text-white hover:bg-white/10"><Pencil className="w-3.5 h-3.5" /></button>
                 <button onClick={() => doPreview(d)} title="Preview PDF"

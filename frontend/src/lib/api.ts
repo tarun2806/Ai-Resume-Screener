@@ -48,8 +48,9 @@ export const getPublicConfig = () =>
   api.get<PublicConfig>('/config').then((r) => r.data);
 
 // ---------- auth ----------
-export interface AuthUser { id: number; email: string; name: string; role: string }
+export interface AuthUser { id: number; email: string; name: string; role: string; email_verified?: boolean }
 export interface AuthResponse { token: string; user: AuthUser }
+export interface AuthTokenResponse { ok: boolean; verified?: boolean; dev_token?: string }
 
 export const authApi = {
   register: async (email: string, password: string, name: string): Promise<AuthResponse> => {
@@ -67,6 +68,14 @@ export const authApi = {
     return data.user;
   },
   logout: () => tokenStore.clear(),
+  forgotPassword: async (email: string): Promise<AuthTokenResponse> =>
+    (await api.post<AuthTokenResponse>('/auth/forgot-password', { email })).data,
+  resetPassword: async (token: string, password: string): Promise<{ ok: boolean }> =>
+    (await api.post<{ ok: boolean }>('/auth/reset-password', { token, password })).data,
+  sendVerification: async (): Promise<AuthTokenResponse> =>
+    (await api.post<AuthTokenResponse>('/auth/verify-email/send')).data,
+  confirmVerification: async (token: string): Promise<{ verified: boolean }> =>
+    (await api.post<{ verified: boolean }>('/auth/verify-email/confirm', { token })).data,
 };
 
 // ---------- career profile ----------
@@ -81,6 +90,10 @@ export const profileApi = {
     (await api.get<ProfileResponse>('/profile')).data,
   update: async (sections: ProfileSections): Promise<ProfileResponse> =>
     (await api.put<ProfileResponse>('/profile', { sections })).data,
+  importResume: async (resumeId: number): Promise<{
+    resume_id: number; filename: string; sections: ProfileSections;
+  }> =>
+    (await api.post('/profile/import-resume', { resume_id: resumeId })).data,
 };
 
 // ---------- resume library ----------
@@ -202,9 +215,11 @@ export const applicantResumeApi = {
     const { data } = await api.post<{ document: ResumeDocument }>('/applicant/resume/parse', fd, { timeout: 90000 });
     return data.document;
   },
-  suggestions: async (document: ResumeDocument, analysis?: Record<string, unknown> | null): Promise<ResumeSuggestion[]> => {
+  suggestions: async (document: ResumeDocument, analysis?: Record<string, unknown> | null,
+                    profile?: Record<string, unknown> | null): Promise<ResumeSuggestion[]> => {
     const { data } = await api.post<{ suggestions: ResumeSuggestion[] }>(
-      '/applicant/resume/suggestions', { document, analysis: analysis ?? null });
+      '/applicant/resume/suggestions',
+      { document, analysis: analysis ?? null, profile: profile ?? null });
     return data.suggestions;
   },
   previewHtml: async (document: ResumeDocument, template: string): Promise<string> => {

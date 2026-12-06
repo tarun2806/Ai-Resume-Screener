@@ -4,8 +4,8 @@ import {
   FilePlus2, Eye,
 } from 'lucide-react';
 import {
-  analysesApi, libraryApi,
-  type ApplicantAnalysis, type LibraryResume,
+  analysesApi, applicantResumeApi, libraryApi,
+  type ApplicantAnalysis, type ApplicantResumeDocumentMeta, type LibraryResume,
 } from '../lib/api';
 import AnalysisResult from '../components/AnalysisResult';
 import { scoreColor } from '../lib/analysisView';
@@ -22,13 +22,16 @@ export interface ImproveContext {
 
 const STAGES = ['Loading resume…', 'Analysing against the job description…', 'Computing match score…'];
 
-export default function Analysis({ preselected, onImprove }: {
+export default function Analysis({ preselected, preselectedDoc, onImprove }: {
   preselected?: LibraryResume | null;
+  preselectedDoc?: ApplicantResumeDocumentMeta | null;
   onImprove?: (ctx: ImproveContext) => void;
 }) {
   const { uploads_enabled, malware_scanning } = usePublicConfig();
   const [resumes, setResumes] = useState<LibraryResume[]>([]);
+  const [docs, setDocs] = useState<ApplicantResumeDocumentMeta[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedDocId, setSelectedDocId] = useState<number | null>(null);
   const [jd, setJd] = useState('');
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState(0);
@@ -42,6 +45,7 @@ export default function Analysis({ preselected, onImprove }: {
 
   const refreshAll = useCallback(() => {
     libraryApi.list().then(setResumes).catch(() => {});
+    applicantResumeApi.list().then(setDocs).catch(() => {});
     analysesApi.list().then(setHistory).catch(() => {});
   }, []);
   useEffect(() => { refreshAll(); }, [refreshAll]);
@@ -50,8 +54,18 @@ export default function Analysis({ preselected, onImprove }: {
     if (preselected && preselected.id !== handledPreselect.current) {
       handledPreselect.current = preselected.id;
       setSelectedId(preselected.id);
+      setSelectedDocId(null);
     }
   }, [preselected]);
+
+  const handledDocPreselect = useRef<number>(-1);
+  useEffect(() => {
+    if (preselectedDoc && preselectedDoc.id !== handledDocPreselect.current) {
+      handledDocPreselect.current = preselectedDoc.id;
+      setSelectedDocId(preselectedDoc.id);
+      setSelectedId(null);
+    }
+  }, [preselectedDoc]);
 
   useEffect(() => {
     if (!loading) { setStage(0); return; }
@@ -60,8 +74,10 @@ export default function Analysis({ preselected, onImprove }: {
   }, [loading]);
 
   const selected = resumes.find((r) => r.id === selectedId) ?? null;
+  const selectedDoc = docs.find((d) => d.id === selectedDocId) ?? null;
   const jdLen = jd.trim().length;
-  const canSubmit = selectedId != null && !loading && !uploading && jdLen >= 50;
+  const hasSource = (selectedId != null) !== (selectedDocId != null);
+  const canSubmit = hasSource && !loading && !uploading && jdLen >= 50;
 
   const friendlyError = (e: unknown): string => {
     const ax = e as { response?: { status?: number; data?: { detail?: unknown; message?: unknown } }; code?: string };
@@ -76,7 +92,7 @@ export default function Analysis({ preselected, onImprove }: {
     setLoading(true);
     setError(null);
     try {
-      const res = await analysesApi.create(selectedId, null, jd);
+      const res = await analysesApi.create(selectedId, selectedDocId, jd);
       setResult(res);
       refreshAll();
     } catch (e) {
@@ -91,7 +107,8 @@ export default function Analysis({ preselected, onImprove }: {
     try {
       const full = await analysesApi.get(id);
       setResult(full);
-      if (full.resume_id) setSelectedId(full.resume_id);
+      if (full.resume_id) { setSelectedId(full.resume_id); setSelectedDocId(null); }
+      else if (full.document_id) { setSelectedDocId(full.document_id); setSelectedId(null); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       setError(friendlyError(e));
@@ -157,7 +174,7 @@ export default function Analysis({ preselected, onImprove }: {
               <div className="relative">
                 <select
                   value={selectedId ?? ''}
-                  onChange={(e) => setSelectedId(e.target.value ? Number(e.target.value) : null)}
+                  onChange={(e) => { setSelectedId(e.target.value ? Number(e.target.value) : null); setSelectedDocId(null); }}
                   className="w-full appearance-none rounded-xl bg-white/5 border border-white/10 px-3 py-2.5 pr-9 text-sm text-slate-200 focus:outline-none focus:border-cyan-500/50"
                 >
                   <option value="">Select a resume…</option>
@@ -194,6 +211,34 @@ export default function Analysis({ preselected, onImprove }: {
                 </label>
               )}
               {uploadNotice && <p className="text-[11px] text-emerald-400">Added "{uploadNotice}" and selected it.</p>}
+            </div>
+          )}
+
+          {/* Or an earlier generated version */}
+          {docs.length > 0 && (
+            <div className="mt-3 pt-3 border-t border-white/5">
+              <p className="text-[10px] font-semibold text-muted mb-1.5">…or analyse an earlier generated version</p>
+              <div className="relative">
+                <select
+                  value={selectedDocId ?? ''}
+                  onChange={(e) => { setSelectedDocId(e.target.value ? Number(e.target.value) : null); setSelectedId(null); }}
+                  className="w-full appearance-none rounded-xl bg-white/5 border border-white/10 px-3 py-2 pr-9 text-sm text-slate-200 focus:outline-none focus:border-violet-500/50"
+                >
+                  <option value="">Select a generated version…</option>
+                  {docs.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.filename} — {d.kind}{d.created_at ? ` · ${new Date(d.created_at).toLocaleDateString()}` : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-muted absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+              {selectedDoc && (
+                <p className="mt-2 text-xs text-slate-300">
+                  Selected version: <span className="font-bold text-white">{selectedDoc.filename}</span>
+                  <span className="text-muted"> ({selectedDoc.kind})</span>
+                </p>
+              )}
             </div>
           )}
         </div>

@@ -101,10 +101,24 @@ function PublicHeader({ onLogin, onSignup }: {
 export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(() => (tokenStore.get() ? null : false));
   // null = show landing; 'login' | 'register' = show auth card
-  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
+  // Auth deep links: /?reset_token=… opens the reset form;
+  // /?verify_token=… confirms the email then falls through to login.
+  // Params are read once via lazy initializers (no effect setState).
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const q = new URLSearchParams(window.location.search);
+    if (q.get('reset_token')) return 'register'; // AuthPage prefers 'reset' when token present
+    if (q.get('verify_token')) return 'login';
+    return null;
+  });
+  const [resetTokenParam, setResetTokenParam] = useState<string | undefined>(() => {
+    if (typeof window === 'undefined') return undefined;
+    return new URLSearchParams(window.location.search).get('reset_token') ?? undefined;
+  });
   const [page, setPage] = useState<Page>('dashboard');
   const [builderSeed, setBuilderSeed] = useState<BuilderSeed | null>(null);
   const [analysisPreselect, setAnalysisPreselect] = useState<LibraryResume | null>(null);
+  const [analysisDocPreselect, setAnalysisDocPreselect] = useState<ApplicantResumeDocumentMeta | null>(null);
   const [userName, setUserName] = useState<string>('');
 
   useEffect(() => {
@@ -112,6 +126,15 @@ export default function App() {
     authApi.me()
       .then((u) => { setUserName(u.name); setAuthed(true); })
       .catch(() => { tokenStore.clear(); setAuthed(false); });
+  }, []);
+
+  // Confirm email-verification deep links, then strip the query params.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const verify = q.get('verify_token');
+    if (!q.get('reset_token') && !verify) return;
+    window.history.replaceState({}, '', window.location.pathname);
+    if (verify) authApi.confirmVerification(verify).catch(() => {});
   }, []);
 
   // Forced logout when the API rejects the token.
@@ -164,7 +187,15 @@ export default function App() {
   }, []);
 
   const handleAnalyze = useCallback((r: LibraryResume) => {
+    setAnalysisDocPreselect(null);
     setAnalysisPreselect(r);
+    setPage('analysis');
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleAnalyzeDoc = useCallback((d: ApplicantResumeDocumentMeta) => {
+    setAnalysisPreselect(null);
+    setAnalysisDocPreselect(d);
     setPage('analysis');
     window.scrollTo({ top: 0 });
   }, []);
@@ -217,8 +248,10 @@ export default function App() {
         <main className="pt-24 pb-16 px-4 sm:px-6 max-w-[1400px] mx-auto">
           {authMode ? (
             <AuthPage
+              key={`${authMode}:${resetTokenParam ?? ''}`}
               initialMode={authMode}
-              onAuthenticated={() => { setAuthed(true); setAuthMode(null); setPage('dashboard'); }}
+              initialResetToken={resetTokenParam}
+              onAuthenticated={() => { setAuthed(true); setAuthMode(null); setResetTokenParam(undefined); setPage('dashboard'); }}
             />
           ) : (
             <LandingPage
@@ -276,13 +309,13 @@ export default function App() {
           <div className="flex-1 min-w-0">
             {page === 'dashboard' && <Dashboard onNavigate={(p) => navigate(p as Page)} />}
             {page === 'analysis' && (
-              <Analysis preselected={analysisPreselect} onImprove={handleImprove} />
+              <Analysis preselected={analysisPreselect} preselectedDoc={analysisDocPreselect} onImprove={handleImprove} />
             )}
             {page === 'builder' && (
               <Editor seed={builderSeed} onSeedConsumed={() => setBuilderSeed(null)} />
             )}
             {page === 'resumes' && <Resumes onAnalyze={handleAnalyze} onEdit={handleEditResume} />}
-            {page === 'documents' && <Documents onEdit={handleEditDoc} />}
+            {page === 'documents' && <Documents onEdit={handleEditDoc} onAnalyze={handleAnalyzeDoc} />}
             {page === 'profile' && <Profile />}
             {page === 'settings' && <Settings onLogout={logout} />}
           </div>

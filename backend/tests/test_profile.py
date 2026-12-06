@@ -92,3 +92,62 @@ def test_profile_isolated_per_user():
     r = client.get("/api/v1/profile", headers=_auth(t2))
     assert r.json()["sections"]["personal"] == {}
     assert r.json()["completion_pct"] == 0.0
+
+
+def _insert_resume_for(email, name="cv.docx", parsed=None):
+    import json as _json
+    from app.db import SessionLocal, User, UserResume
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.email == email).first()
+        row = UserResume(
+            user_id=user.id, filename=name,
+            storage_key=f"user/{user.id}/test-{name}",
+            content_hash="x" * 64, size_bytes=10,
+            content_type="application/octet-stream",
+            is_default=0,
+            parsed_document=_json.dumps(parsed or {}),
+        )
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row.id
+    finally:
+        db.close()
+
+
+def test_import_from_resume_maps_sections():
+    token = _register("prof-import@t.com")
+    rid = _insert_resume_for("prof-import@t.com", parsed={
+        "name": "Ada Lovelace", "email": "ada@x.com",
+        "phone": "+1 555", "location": "London",
+        "summary": "Engineer",
+        "skills": ["Python"], "links": ["https://github.com/a"],
+        "experience": [{"title": "Dev"}], "education": [{"school": "MIT"}],
+    })
+
+    r = client.post("/api/v1/profile/import-resume",
+                    headers=_auth(token), json={"resume_id": rid})
+    assert r.status_code == 200, r.text
+    secs = r.json()["sections"]
+    assert secs["personal"]["name"] == "Ada Lovelace"
+    assert secs["contact"]["email"] == "ada@x.com"
+    assert secs["skills"]["items"] == ["Python"]
+    assert secs["experience"]["items"][0]["title"] == "Dev"
+
+    # Read-only: profile itself unchanged until PUT
+    assert client.get("/api/v1/profile", headers=_auth(token)).json()["completion_pct"] == 0.0
+
+
+def test_import_from_resume_rejects_foreign_and_empty():
+    t1 = _register("prof-own@t.com")
+    t2 = _register("prof-other@t.com")
+    rid = _insert_resume_for("prof-own@t.com")  # empty parsed doc
+    # Cross-user -> 404
+    r = client.post("/api/v1/profile/import-resume",
+                    headers=_auth(t2), json={"resume_id": rid})
+    assert r.status_code == 404
+    # No parsed document -> 422
+    r = client.post("/api/v1/profile/import-resume",
+                    headers=_auth(t1), json={"resume_id": rid})
+    assert r.status_code == 422

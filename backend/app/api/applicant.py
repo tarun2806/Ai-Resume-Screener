@@ -564,7 +564,15 @@ def resume_suggestions(request: Request, body: dict,
     """Deterministic improvement suggestions for an edited document."""
     document = _clean_document(body.get("document"))
     analysis = _clean_analysis_context(body.get("analysis"))
-    return {"suggestions": generate_suggestions(document, analysis)}
+    profile = body.get("profile")
+    if profile is not None:
+        if not isinstance(profile, dict):
+            raise HTTPException(status_code=422,
+                                detail="profile must be an object")
+        if len(json.dumps(profile, default=str)) > 128 * 1024:
+            raise HTTPException(status_code=413,
+                                detail="profile context too large")
+    return {"suggestions": generate_suggestions(document, analysis, profile)}
 
 
 @router.post("/resume/preview")

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
-from app.db import User, UserProfile, get_db, utcnow
+from app.db import User, UserProfile, UserResume, get_db, utcnow
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -105,3 +105,70 @@ async def update_profile(body: ProfileUpdate,
     db.commit()
     db.refresh(profile)
     return _serialize(profile)
+
+
+# ---------- resume -> profile import ----------
+
+def _nonempty(value: Any) -> bool:
+    return value not in (None, "", [], {})
+
+
+def _document_to_sections(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """Map a parsed ResumeDocument onto profile sections. Only verified,
+    extracted fields are carried over — nothing is invented."""
+    out: Dict[str, Any] = {}
+
+    personal = {k: doc.get(k) for k in ("name", "location") if _nonempty(doc.get(k))}
+    if _nonempty(doc.get("summary")):
+        personal["summary"] = doc["summary"]
+    if personal:
+        out["personal"] = personal
+
+    contact = {k: doc.get(k) for k in ("email", "phone") if _nonempty(doc.get(k))}
+    if contact:
+        out["contact"] = contact
+
+    if _nonempty(doc.get("links")):
+        out["links"] = {"items": doc["links"]}
+    if _nonempty(doc.get("skills")):
+        out["skills"] = {"items": doc["skills"]}
+    if _nonempty(doc.get("experience")):
+        out["experience"] = {"items": doc["experience"]}
+    if _nonempty(doc.get("education")):
+        out["education"] = {"items": doc["education"]}
+    if _nonempty(doc.get("projects")):
+        out["projects"] = {"items": doc["projects"]}
+    if _nonempty(doc.get("certifications")):
+        out["certifications"] = {"items": doc["certifications"]}
+    return out
+
+
+class ImportResumeRequest(BaseModel):
+    resume_id: int = Field(gt=0)
+
+
+@router.post("/import-resume")
+async def import_resume(body: ImportResumeRequest,
+                        user: User = Depends(get_current_user),
+                        db: Session = Depends(get_db)):
+    """Return profile sections pre-filled from a library resume's cached
+    parse. Read-only — the client reviews and saves via PUT /profile so
+    nothing overwrites existing profile data silently."""
+    resume = (db.query(UserResume)
+              .filter(UserResume.id == body.resume_id,
+                      UserResume.user_id == user.id)
+              .first())
+    if resume is None:
+        raise HTTPException(status_code=404, detail="Resume not found")
+    try:
+        doc = json.loads(resume.parsed_document or "{}")
+    except (ValueError, TypeError):
+        doc = {}
+    if not isinstance(doc, dict) or not doc:
+        raise HTTPException(status_code=422,
+                            detail="Resume has no parsed content to import")
+    return {
+        "resume_id": resume.id,
+        "filename": resume.filename,
+        "sections": _document_to_sections(doc),
+    }
