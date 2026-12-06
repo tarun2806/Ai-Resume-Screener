@@ -1,71 +1,68 @@
 import { test, expect } from '@playwright/test';
-import { loginViaUI, API } from './helpers';
 
-test.describe('Landing page & demo experience', () => {
-  test('landing page renders product story and demo section', async ({ page }) => {
+test.describe('Public landing page', () => {
+  test('renders product story, navigation, and required disclosures', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByText('explainable AI').first()).toBeVisible();
-    await expect(page.getByText('Everything a modern ATS needs')).toBeVisible();
-    await expect(page.getByText('How it works')).toBeVisible();
-    await expect(page.getByText('Try the recruiter demo')).toBeVisible();
-    // Demo credentials are disclosed on the page
-    await expect(page.getByText('demo@aiscreenx.app')).toBeVisible();
-    // Free-tier limitation disclosure
-    await expect(page.getByText(/uploads are disabled/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /explainable AI/i })).toBeVisible();
+    await expect(page.getByText('How it works').first()).toBeVisible();
+    // Required content: formats, privacy/retention, learning, limitations
+    await expect(page.getByText(/PDF and DOCX/i).first()).toBeVisible();
+    await expect(page.getByText(/30 days/i).first()).toBeVisible();
+    await expect(page.getByText(/learning contribution/i).first()).toBeVisible();
+    await expect(page.getByText(/Score limitations/i)).toBeVisible();
+    // CTAs
+    await expect(page.getByRole('link', { name: /Start Screening/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Explore Recruiter Demo/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /View on GitHub/i }).first()).toBeVisible();
   });
 
-  test('demo login enters preloaded recruiter dashboard', async ({ page }) => {
+  test('public navigation contains no login/signup/create-account', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Enter demo as recruiter' }).click();
-    // Demo org jobs appear in the recruiter dashboard
-    await expect(page.getByText('Senior Backend Engineer (Python)')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Machine Learning Engineer')).toBeVisible();
+    const nav = page.locator('header nav').first();
+    for (const label of ['Home', 'Resume Screening', 'Recruiter Demo', 'How It Works', 'About']) {
+      await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
+    }
+    await expect(nav.getByRole('link', { name: /github/i })).toBeVisible();
+    // No auth affordances anywhere on the public page
+    await expect(page.getByRole('button', { name: /sign up|log in|create account|create your own/i })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /sign in|log in|sign up/i })).toHaveCount(0);
   });
 
-  test('candidate can register and reach candidate portal', async ({ page }) => {
-    const email = `e2e-cand-${Date.now()}@test.com`;
-    const reg = await page.request.post(`${API}/auth/register`, {
-      data: { email, password: 'password123', name: 'E2E Candidate', role: 'candidate' },
-    });
-    expect(reg.ok()).toBeTruthy();
-
-    await loginViaUI(page, email, 'password123');
-    // Candidate portal tabs render
-    await expect(page.getByText('AI Analyzer').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('Browse Jobs').first()).toBeVisible();
-    await expect(page.getByText('My Applications').first()).toBeVisible();
+  test('anchor navigation scrolls to sections', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('header nav').first().getByRole('link', { name: 'Resume Screening', exact: true }).click();
+    await expect(page.locator('#resume-file')).toBeVisible();
+    await page.locator('header nav').first().getByRole('link', { name: 'About', exact: true }).click();
+    await expect(page.locator('#about')).toBeInViewport();
   });
 
-  test('upload controls hidden when uploads are disabled', async ({ page }) => {
-    // Simulate the public-demo backend config
-    await page.route('**/api/v1/config', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ uploads_enabled: false, demo_mode: true }),
-      })
-    );
+  test('screening form enforces validation before submit', async ({ page }) => {
+    await page.goto('/');
+    const submit = page.getByRole('button', { name: /Screen my resume/i });
+    await expect(submit).toBeDisabled();
+    await page.locator('#job-description').fill('too short');
+    await expect(submit).toBeDisabled();
+    await expect(page.locator('#jd-hint')).toContainText('more characters needed');
+    await page.locator('#job-description').fill('a'.repeat(60));
+    // Still disabled: no file selected
+    await expect(submit).toBeDisabled();
+  });
 
-    // Fresh recruiter + job (backend still accepts uploads; the mock only
-    // changes what the frontend renders)
-    const email = `e2e-noupload-${Date.now()}@test.com`;
-    const reg = await page.request.post(`${API}/auth/register`, {
-      data: { email, password: 'password123', name: 'E2E NoUpload', role: 'recruiter' },
-    });
-    const { token } = await reg.json();
-    await page.request.post(`${API}/ats/jobs`, {
-      headers: { Authorization: `Bearer ${token}` },
-      data: { title: 'E2E NoUpload Role', description: 'Senior engineer role requiring Python, FastAPI, PostgreSQL and Docker experience.', location: 'Remote' },
-    });
+  test('recruiter demo renders synthetic read-only data', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#recruiter-demo').scrollIntoViewIfNeeded();
+    // Demo scoring is CPU-bound; allow generous time
+    await expect(page.locator('#recruiter-demo').getByText(/\d+%/).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#recruiter-demo').getByText(/synthetic/i).first()).toBeVisible();
+    await expect(page.locator('#recruiter-demo').getByText(/read-only/i).first()).toBeVisible();
+  });
 
-    await loginViaUI(page, email, 'password123');
-    await expect(page.getByText('Jobs').first()).toBeVisible({ timeout: 15_000 });
-    await page.getByText('E2E NoUpload Role').first().click();
-
-    // Upload buttons replaced by demo-mode notice; file inputs absent
-    await expect(page.getByText('Uploads disabled — demo data only')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('sync-upload')).toHaveCount(0);
-    await expect(page.getByTestId('async-upload')).toHaveCount(0);
-    await expect(page.getByText('Upload Resumes')).toHaveCount(0);
+  test('works on mobile viewport without horizontal overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 5);
+    expect(overflow).toBe(false);
+    await expect(page.locator('header nav[aria-label="Primary mobile"]')).toBeVisible();
+    await expect(page.getByRole('link', { name: /Start Screening/i })).toBeVisible();
   });
 });

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginViaUI, API } from './helpers';
+import { loginWithToken, API } from './helpers';
 const JD = 'We need a Senior Software Engineer. Requirements: Python, FastAPI, SQL, 3+ years experience building backend services and REST APIs.';
 
 test.describe('Organization workflows', () => {
@@ -18,7 +18,7 @@ test.describe('Organization workflows', () => {
     });
     expect(job.ok()).toBeTruthy();
 
-    await loginViaUI(page, email, 'password123');
+    await loginWithToken(page, token);
     await expect(page.getByTestId('org-switcher')).toBeVisible({ timeout: 15_000 });
 
     await expect(page.getByText('OrgA Backend Role')).toBeVisible({ timeout: 15_000 });

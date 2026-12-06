@@ -7,6 +7,10 @@ export default {
   theme: {
     extend: {
       colors: {
+        // WCAG-AA muted text on the #050a14 dark theme: ~5.4:1 on the page
+        // background and ~5.0:1 on card surfaces. slate-500/600/700 all fail
+        // 4.5:1, so muted copy uses this token instead.
+        muted: '#7288a0',
         primary: {
           50: '#f0f9ff',
           100: '#e0f2fe',

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import path from 'path';
-import { loginViaUI, API } from './helpers';
+import { loginWithToken, API } from './helpers';
 
 const JD = 'We need a Senior Backend Engineer. Requirements: Python, FastAPI, PostgreSQL, Docker, REST API, 3+ years experience building backend services.';
 
@@ -21,7 +21,7 @@ test.describe('Recruiter intelligence workflow', () => {
     });
     expect(job.ok()).toBeTruthy();
 
-    await loginViaUI(page, email, 'password123');
+    await loginWithToken(page, token);
 
     // Recruiter dashboard
     await expect(page.getByText('Jobs').first()).toBeVisible({ timeout: 15_000 });
@@ -57,14 +57,41 @@ test.describe('Recruiter intelligence workflow', () => {
     await expect(page.getByText('Resume evidence')).toBeVisible();
   });
 
-  test('unauthenticated users see the landing page, then auth', async ({ page }) => {
+  test('public visitors see landing page with no auth entry points', async ({ page }) => {
     await page.goto('/');
-    // Landing page is the public entry point
     await expect(page.getByText('explainable AI').first()).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Explore the live demo' })).toBeVisible();
-    // Auth form is one click away
-    await page.getByRole('button', { name: 'Create your own account' }).click();
-    await expect(page.getByPlaceholder('Email address')).toBeVisible();
-    await expect(page.locator('form').getByRole('button', { name: 'Sign In' })).toBeVisible();
+    // Auth UI is intentionally not exposed on the public surface
+    await expect(page.getByPlaceholder('Email address')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /sign in|sign up|create account/i })).toHaveCount(0);
+  });
+
+  test('upload controls hidden when uploads are disabled (demo mode)', async ({ page }) => {
+    // Simulate the public-demo backend config
+    await page.route('**/api/v1/config', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ uploads_enabled: false, demo_mode: true }),
+      })
+    );
+
+    const email = `e2e-noupload-${Date.now()}@test.com`;
+    const reg = await page.request.post(`${API}/auth/register`, {
+      data: { email, password: 'password123', name: 'E2E NoUpload', role: 'recruiter' },
+    });
+    const { token } = await reg.json();
+    await page.request.post(`${API}/ats/jobs`, {
+      headers: { Authorization: `Bearer ${token}` },
+      data: { title: 'E2E NoUpload Role', description: 'Senior engineer role requiring Python, FastAPI, PostgreSQL and Docker experience.', location: 'Remote' },
+    });
+
+    await loginWithToken(page, token);
+    await expect(page.getByText('Jobs').first()).toBeVisible({ timeout: 15_000 });
+    await page.getByText('E2E NoUpload Role').first().click();
+
+    await expect(page.getByText('Uploads disabled — demo data only')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('sync-upload')).toHaveCount(0);
+    await expect(page.getByTestId('async-upload')).toHaveCount(0);
+    await expect(page.getByText('Upload Resumes')).toHaveCount(0);
   });
 });

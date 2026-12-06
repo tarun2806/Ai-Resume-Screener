@@ -33,7 +33,7 @@ const ScoreRing = ({ score, size = 200 }: { score: number; size?: number }) => {
                 <span className="text-5xl font-black font-mono tracking-tighter" style={{ color }}>
                     {Math.round(score)}
                 </span>
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.2em] mt-1">Match Score</span>
+                <span className="text-[10px] font-bold text-muted uppercase tracking-[0.2em] mt-1">Match Score</span>
             </div>
         </div>
     );
@@ -120,9 +120,9 @@ const CandidateDashboard = () => {
     if (!uploadsEnabled) {
         return (
             <div className="glass-panel p-12 text-center space-y-3 animate-slide-up">
-                <BrainCircuit className="w-10 h-10 text-slate-600 mx-auto" />
+                <BrainCircuit className="w-10 h-10 text-muted mx-auto" />
                 <h2 className="text-lg font-bold text-white">Resume analysis unavailable</h2>
-                <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                <p className="text-xs text-muted max-w-md mx-auto leading-relaxed">
                     This public demo does not accept resume uploads. Explore the
                     pre-loaded demo data from the recruiter dashboard instead —
                     or check the Jobs tab to browse open positions.
@@ -144,7 +144,7 @@ const CandidateDashboard = () => {
                         Intelligence
                     </span>
                 </h1>
-                <p className="text-sm font-medium text-slate-500 max-w-lg mx-auto">
+                <p className="text-sm font-medium text-muted max-w-lg mx-auto">
                     Upload your resume and paste a job description. Our AI engine will analyze semantic alignment, skill overlap, and provide actionable improvement insights.
                 </p>
             </div>
@@ -160,7 +160,7 @@ const CandidateDashboard = () => {
                             </div>
                             <div>
                                 <h2 className="text-lg font-bold text-white">Your Resume</h2>
-                                <p className="text-[10px] text-slate-500 font-medium">PDF or DOCX supported</p>
+                                <p className="text-[10px] text-muted font-medium">PDF or DOCX supported</p>
                             </div>
                         </div>
 
@@ -176,13 +176,13 @@ const CandidateDashboard = () => {
                                     {file ? (
                                         <CheckCircle2 className="w-7 h-7 text-emerald-400" />
                                     ) : (
-                                        <Upload className="w-7 h-7 text-slate-500" />
+                                        <Upload className="w-7 h-7 text-muted" />
                                     )}
                                 </div>
                                 <h3 className="text-sm font-bold text-white mb-1">
                                     {file ? file.name : "Drop your resume here"}
                                 </h3>
-                                <p className="text-[10px] text-slate-600 font-medium">
+                                <p className="text-[10px] text-muted font-medium">
                                     {file ? 'Click to change file' : 'or click to browse'}
                                 </p>
                             </div>
@@ -197,7 +197,7 @@ const CandidateDashboard = () => {
                             </div>
                             <div>
                                 <h2 className="text-lg font-bold text-white">Job Description</h2>
-                                <p className="text-[10px] text-slate-500 font-medium">Paste the full JD below</p>
+                                <p className="text-[10px] text-muted font-medium">Paste the full JD below</p>
                             </div>
                         </div>
 
@@ -211,7 +211,7 @@ const CandidateDashboard = () => {
                             <div className="absolute bottom-3 right-4">
                                 <span className={`text-[10px] font-bold px-3 py-1 rounded-full transition-all ${jdText.length >= 50
                                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                                    : 'bg-slate-800/50 text-slate-600 border border-white/5'
+                                    : 'bg-slate-800/50 text-muted border border-white/5'
                                     }`}>
                                     {jdText.length < 50 ? `${50 - jdText.length} more chars needed` : '✓ Ready'}
                                 </span>
@@ -260,7 +260,7 @@ const CandidateDashboard = () => {
                                 <f.icon className="w-4 h-4 text-cyan-500/60 mt-0.5 shrink-0" />
                                 <div>
                                     <p className="text-[11px] font-bold text-slate-300">{f.label}</p>
-                                    <p className="text-[9px] text-slate-600 font-medium">{f.desc}</p>
+                                    <p className="text-[9px] text-muted font-medium">{f.desc}</p>
                                 </div>
                             </div>
                         ))}
@@ -283,7 +283,7 @@ const CandidateDashboard = () => {
                                         <p className="text-cyan-400 font-bold uppercase tracking-[0.3em] text-xs animate-pulse">
                                             AI Processing
                                         </p>
-                                        <p className="text-slate-600 text-xs font-medium">
+                                        <p className="text-muted text-xs font-medium">
                                             Analyzing skills, experience, and semantic alignment...
                                         </p>
                                     </div>
@@ -291,11 +291,11 @@ const CandidateDashboard = () => {
                             ) : (
                                 <div className="space-y-5 animate-slide-up">
                                     <div className="w-20 h-20 bg-white/[0.02] rounded-3xl flex items-center justify-center border border-white/5 mx-auto animate-float">
-                                        <Layers className="w-10 h-10 text-slate-700" />
+                                        <Layers className="w-10 h-10 text-muted" />
                                     </div>
                                     <div className="space-y-2">
-                                        <p className="text-slate-500 font-bold text-sm">Your AI Analysis Will Appear Here</p>
-                                        <p className="text-slate-700 text-xs font-medium max-w-xs mx-auto">
+                                        <p className="text-muted font-bold text-sm">Your AI Analysis Will Appear Here</p>
+                                        <p className="text-muted text-xs font-medium max-w-xs mx-auto">
                                             Upload a resume and paste a job description to get started with the intelligent matching engine.
                                         </p>
                                     </div>
@@ -312,12 +312,12 @@ const CandidateDashboard = () => {
                                             <verdictConfig.icon className="w-6 h-6" style={{ color: verdictConfig.color }} />
                                         </div>
                                         <div>
-                                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">AI Verdict</p>
+                                            <p className="text-[10px] font-bold text-muted uppercase tracking-widest">AI Verdict</p>
                                             <p className="text-xl font-black" style={{ color: verdictConfig.color }}>{verdictConfig.text}</p>
                                         </div>
                                     </div>
                                     <div className="text-right hidden sm:block">
-                                        <p className="text-[10px] text-slate-600 font-medium">Powered by SBERT + Custom Ontology</p>
+                                        <p className="text-[10px] text-muted font-medium">Powered by SBERT + Custom Ontology</p>
                                     </div>
                                 </div>
                             )}
@@ -327,7 +327,7 @@ const CandidateDashboard = () => {
                                 {/* Score Ring */}
                                 <div className="glass-panel p-8 flex flex-col items-center justify-center">
                                     <ScoreRing score={result.overall_score} />
-                                    <p className="mt-4 text-xs font-medium text-slate-500 italic text-center max-w-xs leading-relaxed">
+                                    <p className="mt-4 text-xs font-medium text-muted italic text-center max-w-xs leading-relaxed">
                                         "{result.explanation}"
                                     </p>
                                 </div>
@@ -356,7 +356,7 @@ const CandidateDashboard = () => {
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     {Object.entries(result.categorized_skills || {}).map(([cat, skills]) => (
                                         <div key={cat} className="space-y-3">
-                                            <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 pb-2">
+                                            <p className="text-[10px] font-bold text-muted uppercase tracking-widest border-b border-white/5 pb-2">
                                                 {cat}
                                             </p>
                                             <div className="flex flex-wrap gap-2">
@@ -366,7 +366,7 @@ const CandidateDashboard = () => {
                                                     if (result.matched_skills?.some((m: string) => m.toLowerCase() === sLower)) type = 'matched';
                                                     else if (result.partial_matches?.some((p: string) => p.toLowerCase() === sLower)) type = 'partial';
                                                     return <SkillTag key={s.name} name={s.name} type={type} />;
-                                                }) : <p className="text-[10px] text-slate-700 italic">No skills detected</p>}
+                                                }) : <p className="text-[10px] text-muted italic">No skills detected</p>}
                                             </div>
                                         </div>
                                     ))}
@@ -395,7 +395,7 @@ const CandidateDashboard = () => {
                             </div>
 
                             {/* Tech Footer */}
-                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-black/30 border border-white/5 text-[9px] font-medium text-slate-600">
+                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-black/30 border border-white/5 text-[9px] font-medium text-muted">
                                 <div className="flex items-center gap-2">
                                     <Cpu className="w-3 h-3 text-cyan-500/30" />
                                     <span>Engine v2.0 • SBERT + Custom Ontology</span>

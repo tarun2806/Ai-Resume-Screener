@@ -31,7 +31,7 @@ const SkillChips = ({ skills, tone }: { skills: string[]; tone: 'matched' | 'mis
         {s}
       </span>
     ))}
-    {skills.length > 12 && <span className="text-[10px] text-slate-600">+{skills.length - 12}</span>}
+    {skills.length > 12 && <span className="text-[10px] text-muted">+{skills.length - 12}</span>}
   </div>
 );
 
@@ -85,10 +85,10 @@ const JobForm = ({ initial, onSave, onCancel }: {
         <button onClick={submit} disabled={saving} className="btn-glow px-6 py-2.5 text-xs font-bold uppercase tracking-wider">
           {saving ? 'Saving...' : initial ? 'Update' : 'Create Job'}
         </button>
-        <button onClick={onCancel} className="px-4 py-2.5 text-xs font-bold text-slate-500 hover:text-white transition-colors">Cancel</button>
+        <button onClick={onCancel} className="px-4 py-2.5 text-xs font-bold text-muted hover:text-white transition-colors">Cancel</button>
       </div>
       {err && <p className="text-xs text-red-400 flex items-center gap-1"><AlertCircle className="w-3.5 h-3.5" />{err}</p>}
-      <p className="text-[10px] text-slate-600">AI will extract required skills and experience requirements from the description automatically.</p>
+      <p className="text-[10px] text-muted">AI will extract required skills and experience requirements from the description automatically.</p>
     </div>
   );
 };
@@ -127,11 +127,11 @@ const ApplicationDetailPanel = ({ appId, onClose, onUpdated }: {
       <div className="flex items-start justify-between">
         <div>
           <h3 className="text-lg font-bold text-white">{detail.candidate_name || 'Unknown candidate'}</h3>
-          <p className="text-xs text-slate-500 flex items-center gap-2 mt-1">
+          <p className="text-xs text-muted flex items-center gap-2 mt-1">
             <Mail className="w-3 h-3" />{detail.candidate_email} · {detail.resume_filename}
           </p>
         </div>
-        <button onClick={onClose} className="text-slate-500 hover:text-white text-lg leading-none">×</button>
+        <button onClick={onClose} className="text-muted hover:text-white text-lg leading-none">×</button>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -142,7 +142,7 @@ const ApplicationDetailPanel = ({ appId, onClose, onUpdated }: {
           ['Experience', detail.experience_years != null ? `${detail.experience_years} yrs` : 'Unknown', 'text-emerald-400'],
         ].map(([l, v, c]) => (
           <div key={l as string} className="bg-white/[0.03] border border-white/5 rounded-xl p-3 text-center">
-            <p className="text-[9px] uppercase tracking-widest text-slate-600 font-bold">{l}</p>
+            <p className="text-[9px] uppercase tracking-widest text-muted font-bold">{l}</p>
             <p className={`text-sm font-black mt-1 ${c}`}>{v}</p>
           </div>
         ))}
@@ -163,14 +163,14 @@ const ApplicationDetailPanel = ({ appId, onClose, onUpdated }: {
 
       {Array.isArray(mr.score_breakdown) && mr.score_breakdown.length > 0 && (
         <div>
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Score formula (weighted)</p>
+          <p className="text-[10px] font-bold text-muted uppercase tracking-widest mb-2">Score formula (weighted)</p>
           <div className="space-y-1.5">
             {mr.score_breakdown.map((c) => (
               <div key={c.key} className="flex items-center gap-3 text-[11px]">
                 <span className="w-40 text-slate-400 truncate">{c.component}</span>
                 <div className="flex-1 progress-track"><div className="progress-fill" style={{ width: `${c.score}%`, backgroundColor: '#8b5cf6', color: '#8b5cf6' }} /></div>
                 <span className="font-mono text-slate-300 w-10 text-right">{Math.round(c.score)}</span>
-                <span className="font-mono text-slate-600 w-12 text-right">×{c.weight.toFixed(2)}</span>
+                <span className="font-mono text-muted w-12 text-right">×{c.weight.toFixed(2)}</span>
               </div>
             ))}
           </div>
@@ -188,7 +188,7 @@ const ApplicationDetailPanel = ({ appId, onClose, onUpdated }: {
 
       {Array.isArray(mr.evidence) && mr.evidence.some((e) => e.snippet) && (
         <div>
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Resume evidence</p>
+          <p className="text-[10px] font-bold text-muted uppercase tracking-widest mb-2">Resume evidence</p>
           <div className="space-y-1 max-h-40 overflow-y-auto">
             {mr.evidence.filter((e) => e.snippet).slice(0, 8).map((e, i) => (
               <p key={i} className="text-[11px] text-slate-400 bg-white/[0.03] border border-white/5 rounded-lg px-3 py-1.5">
@@ -233,7 +233,7 @@ const ApplicationDetailPanel = ({ appId, onClose, onUpdated }: {
       )}
 
       <div className="space-y-2">
-        <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5"><MessageSquare className="w-3 h-3" />Recruiter notes</p>
+        <p className="text-[10px] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5"><MessageSquare className="w-3 h-3" />Recruiter notes</p>
         <textarea className="w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white h-20 resize-none focus:outline-none focus:border-cyan-500/50" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Internal notes, interview feedback..." />
         <button onClick={saveNotes} disabled={saving} className="text-[10px] font-bold uppercase tracking-wider text-cyan-400 hover:text-cyan-300">{saving ? 'Saving...' : 'Save notes'}</button>
       </div>
@@ -248,22 +248,22 @@ const CompareView = ({ data, onClose }: { data: CompareResult; onClose: () => vo
     <div className="glass-panel p-6 space-y-5 animate-slide-up">
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-bold text-white flex items-center gap-2"><Users className="w-5 h-5 text-violet-400" />Candidate comparison</h3>
-        <button onClick={onClose} className="text-slate-500 hover:text-white text-lg leading-none">×</button>
+        <button onClick={onClose} className="text-muted hover:text-white text-lg leading-none">×</button>
       </div>
 
       <div className="grid gap-4" style={{ gridTemplateColumns: `repeat(${data.candidates.length}, minmax(0,1fr))` }}>
         {data.candidates.map((c, rank) => (
           <div key={c.id} className="bg-white/[0.03] border border-white/10 rounded-xl p-4 space-y-3">
             <div>
-              <p className="text-[9px] font-bold text-slate-600 uppercase tracking-widest">Rank #{rank + 1}</p>
+              <p className="text-[9px] font-bold text-muted uppercase tracking-widest">Rank #{rank + 1}</p>
               <p className="text-sm font-bold text-white truncate">{c.candidate_name || 'Unknown'}</p>
-              <p className="text-[10px] text-slate-500 truncate">{c.candidate_email}</p>
+              <p className="text-[10px] text-muted truncate">{c.candidate_email}</p>
             </div>
             <div className="flex items-baseline gap-2">
               <span className={`text-2xl font-black font-mono ${c.score >= 70 ? 'text-emerald-400' : c.score >= 50 ? 'text-cyan-400' : 'text-red-400'}`}>{Math.round(c.score)}</span>
-              <span className="text-[9px] text-slate-500">{c.verdict || ''}</span>
+              <span className="text-[9px] text-muted">{c.verdict || ''}</span>
             </div>
-            <div className="text-[10px] text-slate-500 space-y-0.5">
+            <div className="text-[10px] text-muted space-y-0.5">
               <p>Experience: {c.experience_years != null ? `${c.experience_years} yrs` : 'Unknown'}</p>
               <p>Confidence: {c.confidence != null ? `${c.confidence}%` : '—'}</p>
               <p>Preferred found: {c.preferred_skills_matched.length}</p>
@@ -271,7 +271,7 @@ const CompareView = ({ data, onClose }: { data: CompareResult; onClose: () => vo
             <div className="space-y-1">
               {c.score_breakdown.map((b) => (
                 <div key={b.key} className="flex items-center gap-2 text-[9px]">
-                  <span className="w-16 text-slate-500 truncate">{b.component.split(' ')[0]}</span>
+                  <span className="w-16 text-muted truncate">{b.component.split(' ')[0]}</span>
                   <div className="flex-1 progress-track"><div className="progress-fill" style={{ width: `${b.score}%`, backgroundColor: '#8b5cf6', color: '#8b5cf6' }} /></div>
                   <span className="font-mono text-slate-400 w-6 text-right">{Math.round(b.score)}</span>
                 </div>
@@ -283,11 +283,11 @@ const CompareView = ({ data, onClose }: { data: CompareResult; onClose: () => vo
 
       {skills.length > 0 && (
         <div>
-          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">Skill coverage matrix</p>
+          <p className="text-[10px] font-bold text-muted uppercase tracking-widest mb-2">Skill coverage matrix</p>
           <div className="overflow-x-auto">
             <table className="w-full text-[11px]">
               <thead>
-                <tr className="text-slate-500 text-left">
+                <tr className="text-muted text-left">
                   <th className="py-1.5 pr-3 font-semibold">Skill</th>
                   {data.candidates.map((c) => <th key={c.id} className="py-1.5 px-2 font-semibold truncate max-w-[120px]">{c.candidate_name || `#${c.id}`}</th>)}
                 </tr>
@@ -302,7 +302,7 @@ const CompareView = ({ data, onClose }: { data: CompareResult; onClose: () => vo
                         <td key={c.id} className="py-1.5 px-2 text-center">
                           {st === 'matched' ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 inline" /> :
                            st === 'missing' ? <XCircle className="w-3.5 h-3.5 text-red-400/70 inline" /> :
-                           <span className="text-slate-700">—</span>}
+                           <span className="text-muted">—</span>}
                         </td>
                       );
                     })}
@@ -315,7 +315,7 @@ const CompareView = ({ data, onClose }: { data: CompareResult; onClose: () => vo
       )}
 
       {data.candidates.some((c) => c.extraction_limitations.length > 0) && (
-        <p className="text-[10px] text-slate-600">Scores are screening aids for recruiter review — extraction limitations apply per candidate.</p>
+        <p className="text-[10px] text-muted">Scores are screening aids for recruiter review — extraction limitations apply per candidate.</p>
       )}
     </div>
   );
@@ -547,7 +547,7 @@ export default function RecruiterDashboard({ user }: { user: User }) {
               </div>
               <div>
                 <p className="text-2xl font-black text-white font-mono">{s.value}</p>
-                <p className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{s.label}</p>
+                <p className="text-[9px] font-bold text-muted uppercase tracking-widest">{s.label}</p>
               </div>
             </div>
           ))}
@@ -568,7 +568,7 @@ export default function RecruiterDashboard({ user }: { user: User }) {
 
           <div className="space-y-3">
             {jobs.length === 0 && !showJobForm && (
-              <div className="glass-panel p-8 text-center text-slate-600 text-xs">No jobs yet. Create your first job posting.</div>
+              <div className="glass-panel p-8 text-center text-muted text-xs">No jobs yet. Create your first job posting.</div>
             )}
             {jobs.map((j) => (
               <button
@@ -579,11 +579,11 @@ export default function RecruiterDashboard({ user }: { user: User }) {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-white truncate">{j.title}</p>
-                    <p className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1"><Building2 className="w-3 h-3" />{j.location || 'Remote'} · {j.status}</p>
+                    <p className="text-[10px] text-muted mt-0.5 flex items-center gap-1"><Building2 className="w-3 h-3" />{j.location || 'Remote'} · {j.status}</p>
                   </div>
                   <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${j.status === 'open' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-slate-500/10 text-slate-400 border-slate-500/20'}`}>{j.status}</span>
                 </div>
-                <div className="flex items-center gap-4 mt-3 text-[10px] text-slate-500">
+                <div className="flex items-center gap-4 mt-3 text-[10px] text-muted">
                   <span className="flex items-center gap-1"><Users className="w-3 h-3" />{j.application_count} applicants</span>
                   <span className="flex items-center gap-1"><BarChart3 className="w-3 h-3" />avg {Math.round(j.avg_score)}</span>
                   <span className="ml-auto text-cyan-500/60 font-bold">{j.required_skills.length} skills</span>
@@ -594,10 +594,10 @@ export default function RecruiterDashboard({ user }: { user: User }) {
 
           {user.role === 'admin' && users.length > 0 && (
             <div className="glass-panel p-4 space-y-2">
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5"><ShieldCheck className="w-3 h-3" />Users</p>
+              <p className="text-[10px] font-bold text-muted uppercase tracking-widest flex items-center gap-1.5"><ShieldCheck className="w-3 h-3" />Users</p>
               {users.map((u) => (
                 <div key={u.id} className="flex items-center justify-between text-xs">
-                  <span className="text-slate-300 truncate">{u.name} <span className="text-slate-600">({u.email})</span></span>
+                  <span className="text-slate-300 truncate">{u.name} <span className="text-muted">({u.email})</span></span>
                   <select
                     className="bg-white/5 border border-white/10 rounded-lg text-[10px] px-2 py-1 text-slate-300"
                     value={u.role}
@@ -617,9 +617,9 @@ export default function RecruiterDashboard({ user }: { user: User }) {
         <div className="lg:col-span-8 space-y-4">
           {!selectedJob ? (
             <div className="glass-panel p-16 flex flex-col items-center justify-center text-center min-h-[400px]">
-              <Briefcase className="w-12 h-12 text-slate-700 mb-4" />
-              <p className="text-slate-500 font-bold text-sm">Select a job to manage candidates</p>
-              <p className="text-slate-700 text-xs mt-1">Upload resumes in bulk and let AI rank them against the job description.</p>
+              <Briefcase className="w-12 h-12 text-muted mb-4" />
+              <p className="text-muted font-bold text-sm">Select a job to manage candidates</p>
+              <p className="text-muted text-xs mt-1">Upload resumes in bulk and let AI rank them against the job description.</p>
             </div>
           ) : (
             <>
@@ -627,7 +627,7 @@ export default function RecruiterDashboard({ user }: { user: User }) {
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-xl font-black text-white">{selectedJob.title}</h2>
-                    <p className="text-[10px] text-slate-500 mt-1">
+                    <p className="text-[10px] text-muted mt-1">
                       {selectedJob.required_skills.slice(0, 8).join(' · ')}{selectedJob.required_skills.length > 8 ? ` +${selectedJob.required_skills.length - 8}` : ''}
                       {selectedJob.min_years ? ` · ${selectedJob.min_years}+ yrs required` : ''}
                     </p>
@@ -686,13 +686,13 @@ export default function RecruiterDashboard({ user }: { user: User }) {
 
                 {insights && insights.total_applications > 0 && (
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-1 border-t border-white/5">
-                    <span className="text-[10px] text-slate-500"><span className="text-white font-bold font-mono">{insights.total_applications}</span> applicants</span>
+                    <span className="text-[10px] text-muted"><span className="text-white font-bold font-mono">{insights.total_applications}</span> applicants</span>
                     {Object.entries(insights.by_status).map(([s, n]) => (
-                      <span key={s} className="text-[10px] text-slate-500">{s}: <span className="text-slate-300 font-bold">{n}</span></span>
+                      <span key={s} className="text-[10px] text-muted">{s}: <span className="text-slate-300 font-bold">{n}</span></span>
                     ))}
-                    {insights.score.avg != null && <span className="text-[10px] text-slate-500">avg score <span className="text-cyan-400 font-bold font-mono">{Math.round(insights.score.avg)}</span></span>}
+                    {insights.score.avg != null && <span className="text-[10px] text-muted">avg score <span className="text-cyan-400 font-bold font-mono">{Math.round(insights.score.avg)}</span></span>}
                     {insights.top_missing_skills.length > 0 && (
-                      <span className="text-[10px] text-slate-500">top gap: <span className="text-amber-300/80">{insights.top_missing_skills[0][0]}</span></span>
+                      <span className="text-[10px] text-muted">top gap: <span className="text-amber-300/80">{insights.top_missing_skills[0][0]}</span></span>
                     )}
                   </div>
                 )}
@@ -703,7 +703,7 @@ export default function RecruiterDashboard({ user }: { user: User }) {
               ) : expandedId ? (
                 <ApplicationDetailPanel appId={expandedId} onClose={() => setExpandedId(null)} onUpdated={() => { if (selectedJob) loadApps(selectedJob); loadAnalytics(); }} />
               ) : apps.length === 0 ? (
-                <div className="glass-panel p-12 text-center text-slate-600 text-xs">No applications yet. Upload candidate resumes above.</div>
+                <div className="glass-panel p-12 text-center text-muted text-xs">No applications yet. Upload candidate resumes above.</div>
               ) : (
                 <div className="space-y-2">
                   {apps.map((a, i) => (
@@ -716,10 +716,10 @@ export default function RecruiterDashboard({ user }: { user: User }) {
                           onChange={() => toggleCompare(a.id)}
                           title="Select for comparison"
                         />
-                        <span className="text-slate-600 font-mono text-xs w-6">#{i + 1}</span>
+                        <span className="text-muted font-mono text-xs w-6">#{i + 1}</span>
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-bold text-white truncate">{a.candidate_name || 'Unknown'}</p>
-                          <p className="text-[10px] text-slate-500 truncate">{a.candidate_email} · {a.resume_filename}</p>
+                          <p className="text-[10px] text-muted truncate">{a.candidate_email} · {a.resume_filename}</p>
                         </div>
                         {a.processing_status && a.processing_status !== 'completed' && a.processing_status !== 'none' && (
                           <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${a.processing_status === 'failed' ? 'bg-red-500/10 text-red-400 border-red-500/20' : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20'}`}>
@@ -738,14 +738,14 @@ export default function RecruiterDashboard({ user }: { user: User }) {
                         >
                           {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                         </select>
-                        <button onClick={() => setExpandedId(expandedId === a.id ? null : a.id)} className="p-2 text-slate-500 hover:text-cyan-400 transition-colors">
+                        <button onClick={() => setExpandedId(expandedId === a.id ? null : a.id)} className="p-2 text-muted hover:text-cyan-400 transition-colors">
                           {expandedId === a.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </button>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 mt-3">
                         {a.matched_skills.slice(0, 6).map((s) => <span key={s} className="skill-tag skill-matched text-[9px]"><CheckCircle2 className="w-3 h-3" />{s}</span>)}
                         {a.missing_skills.slice(0, 4).map((s) => <span key={s} className="skill-tag skill-missing text-[9px]"><XCircle className="w-3 h-3" />{s}</span>)}
-                        {a.experience_years != null && <span className="text-[9px] text-slate-600 ml-auto"><Clock className="w-3 h-3 inline" /> {a.experience_years} yrs</span>}
+                        {a.experience_years != null && <span className="text-[9px] text-muted ml-auto"><Clock className="w-3 h-3 inline" /> {a.experience_years} yrs</span>}
                       </div>
                     </div>
                   ))}

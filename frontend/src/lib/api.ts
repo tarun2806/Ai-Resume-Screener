@@ -42,10 +42,57 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) tokenStore.clear();
+    if (err.response?.status === 401) {
+      tokenStore.clear();
+      if (err.config?.url?.includes('/public/')) anonSession.clear();
+    }
     return Promise.reject(err);
   }
 );
+
+// ---------- anonymous public screening sessions ----------
+// Opaque bearer token sent as X-Anon-Session. Kept in sessionStorage
+// (tab-scoped, cleared on close) — never localStorage, never logged.
+const ANON_KEY = 'aiscreenx_anon_session';
+
+interface AnonSessionState { token: string; expires_at: string }
+
+export const anonSession = {
+  peek: (): string | null => {
+    try {
+      const raw = sessionStorage.getItem(ANON_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw) as AnonSessionState;
+      if (!s.token || (s.expires_at && new Date(s.expires_at).getTime() <= Date.now())) {
+        sessionStorage.removeItem(ANON_KEY);
+        return null;
+      }
+      return s.token;
+    } catch {
+      sessionStorage.removeItem(ANON_KEY);
+      return null;
+    }
+  },
+  clear: () => sessionStorage.removeItem(ANON_KEY),
+  ensure: async (): Promise<string> => {
+    const existing = anonSession.peek();
+    if (existing) return existing;
+    const { data } = await api.post<{ token: string; expires_at: string }>('/public/sessions');
+    sessionStorage.setItem(ANON_KEY, JSON.stringify({ token: data.token, expires_at: data.expires_at } satisfies AnonSessionState));
+    return data.token;
+  },
+};
+
+// Attach the anonymous token to public API calls only; private endpoints
+// keep using the JWT Authorization header and ignore this one.
+api.interceptors.request.use((config) => {
+  const url = config.url ?? '';
+  if (url.includes('/public/')) {
+    const t = anonSession.peek();
+    if (t) config.headers['X-Anon-Session'] = t;
+  }
+  return config;
+});
 
 // ---------- auth ----------
 export const authApi = {
@@ -243,6 +290,138 @@ export const atsApi = {
 export interface PublicConfig {
   uploads_enabled: boolean;
   demo_mode: boolean;
+  malware_scanning?: 'disabled' | 'optional' | 'required' | 'unavailable_required';
 }
 export const getPublicConfig = () =>
   api.get<PublicConfig>('/config').then((r) => r.data);
+
+// ---------- public anonymous screening ----------
+export interface PublicScreening {
+  id: number;
+  filename: string;
+  score: number;
+  verdict?: string;
+  job_description?: string;
+  analysis?: Record<string, unknown>;
+  created_at?: string | null;
+  expires_at?: string | null;
+}
+
+export const publicApi = {
+  ensureSession: () => anonSession.ensure(),
+  screen: async (file: File, jobDescription: string): Promise<PublicScreening> => {
+    await anonSession.ensure();
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('job_description', jobDescription);
+    // Screening runs parse+score server-side; allow up to ~90s before aborting.
+    const { data } = await api.post<PublicScreening>('/public/screenings', fd, { timeout: 90000 });
+    return data;
+  },
+  list: async (): Promise<PublicScreening[]> => {
+    await anonSession.ensure();
+    const { data } = await api.get<{ screenings: PublicScreening[] }>('/public/screenings');
+    return data.screenings;
+  },
+  get: async (id: number): Promise<PublicScreening> => {
+    await anonSession.ensure();
+    const { data } = await api.get<PublicScreening>(`/public/screenings/${id}`);
+    return data;
+  },
+  remove: async (id: number): Promise<void> => {
+    await anonSession.ensure();
+    await api.delete(`/public/screenings/${id}`);
+  },
+  revoke: async (): Promise<void> => {
+    if (!anonSession.peek()) return;
+    try {
+      await api.post('/public/sessions/revoke');
+    } finally {
+      anonSession.clear();
+    }
+  },
+};
+
+// ---------- public read-only recruiter demo (synthetic data) ----------
+export interface DemoJob {
+  id: string;
+  title: string;
+  location: string;
+  status: string;
+  description: string;
+  required_skills: string[];
+  min_years: number | null;
+  application_count: number;
+  demo: boolean;
+  synthetic: boolean;
+}
+
+export interface DemoCandidateSummary {
+  id: string;
+  candidate_name: string;
+  candidate_email: string;
+  location?: string;
+  resume_filename?: string;
+  score: number;
+  verdict?: string;
+  confidence?: number;
+  status: string;
+  experience_years?: number | null;
+  matched_skills: string[];
+  missing_skills: string[];
+  preferred_skills_matched: string[];
+}
+
+export interface DemoCandidateDetail extends DemoCandidateSummary {
+  bio?: string;
+  job_id: string;
+  match_result: Record<string, unknown>;
+}
+
+export const demoApi = {
+  jobs: () => api.get<{ jobs: DemoJob[] }>('/public/demo/jobs').then((r) => r.data.jobs),
+  job: (slug: string) => api.get<DemoJob>(`/public/demo/jobs/${slug}`).then((r) => r.data),
+  candidates: (slug: string) =>
+    api.get<{ candidates: DemoCandidateSummary[] }>(`/public/demo/jobs/${slug}/candidates`).then((r) => r.data.candidates),
+  candidate: (jobSlug: string, candSlug: string) =>
+    api.get<DemoCandidateDetail>(`/public/demo/jobs/${jobSlug}/candidates/${candSlug}`).then((r) => r.data),
+  analytics: () => api.get<Record<string, unknown>>('/public/demo/analytics').then((r) => r.data),
+};
+
+// ---------- learning consent (optional) ----------
+export interface ConsentPurposeInfo { status?: string; consent_version?: string }
+export interface ConsentState {
+  purposes: Record<string, string>;
+  consents: Record<string, ConsentPurposeInfo>;
+  consent_version: string;
+}
+export interface ContributionInfo {
+  id: number;
+  screening_id: number;
+  purposes: string[];
+  status: string;
+  dataset_version?: string;
+  created_at?: string | null;
+}
+
+export const consentApi = {
+  state: async (): Promise<ConsentState> => {
+    await anonSession.ensure();
+    const { data } = await api.get<ConsentState>('/public/consents');
+    return data;
+  },
+  set: async (purpose: string, action: 'grant' | 'decline' | 'withdraw'): Promise<ConsentState> => {
+    await anonSession.ensure();
+    const { data } = await api.post<ConsentState>('/public/consents', { purpose, action });
+    return data;
+  },
+  contributions: async (): Promise<ContributionInfo[]> => {
+    await anonSession.ensure();
+    const { data } = await api.get<{ contributions: ContributionInfo[] }>('/public/contributions');
+    return data.contributions;
+  },
+  removeContribution: async (id: number): Promise<void> => {
+    await anonSession.ensure();
+    await api.delete(`/public/contributions/${id}`);
+  },
+};

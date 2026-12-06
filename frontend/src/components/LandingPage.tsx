@@ -1,160 +1,233 @@
-import { useState } from 'react';
 import {
-  Sparkles, ArrowRight, Upload, Brain, GitCompare, ShieldCheck,
-  Building2, UserCheck, FileSearch, BarChart3, PlayCircle, AlertTriangle,
+  Sparkles, ArrowRight, Github, FileText, ShieldCheck, BrainCircuit,
+  Eye, AlertTriangle, Lock, Clock, Trash2, HeartHandshake, ListChecks,
+  ChevronRight, Scale,
 } from 'lucide-react';
-import { authApi, tokenStore } from '../lib/api';
-import type { User } from '../lib/api';
+import PublicScreening from './PublicScreening';
+import RecruiterDemo from './RecruiterDemo';
 
-// Public demo credentials — seeded synthetic data only, no real resumes or PII.
-// Mirrors backend/seed_demo.py (DEMO_RECRUITER_EMAIL / DEMO_RECRUITER_PASSWORD).
-const DEMO_EMAIL = 'demo@aiscreenx.app';
-const DEMO_PASSWORD = 'DemoScreenX2025';
+const GITHUB_URL = 'https://github.com/tarun2806/Ai-Resume-Screener';
 
-interface Props {
-  onAuth: (user: User) => void;
-  onEnterAuth: () => void;
+function SectionHeading({ kicker, title, subtitle }: { kicker: string; title: string; subtitle?: string }) {
+  return (
+    <div className="max-w-2xl">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-cyan-400 mb-2">{kicker}</p>
+      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">{title}</h2>
+      {subtitle && <p className="text-sm text-slate-400 mt-2 leading-relaxed">{subtitle}</p>}
+    </div>
+  );
 }
 
-const FEATURES = [
-  { icon: Upload, title: 'Resume ingestion', desc: 'PDF & DOCX parsing with private storage and pre-parse malware scanning.' },
-  { icon: Brain, title: 'Explainable AI matching', desc: 'Deterministic TF-IDF scoring with skill overlap, experience fit, and evidence — no black box.' },
-  { icon: FileSearch, title: 'Skill gap analysis', desc: 'Matched skills, missing skills, and confidence scores for every candidate.' },
-  { icon: GitCompare, title: 'Candidate comparison', desc: 'Side-by-side ranking across applicants for any job.' },
-  { icon: Building2, title: 'Multi-tenant ATS', desc: 'Organizations, memberships, invitations, and strict tenant isolation.' },
-  { icon: ShieldCheck, title: 'Security-first', desc: 'JWT auth, audit logging, rate limiting, private resume storage, GDPR-style deletion.' },
-];
+function FeatureCard({ icon: Icon, title, body }: { icon: React.ElementType; title: string; body: string }) {
+  return (
+    <div className="glass-panel p-5 space-y-2.5">
+      <div className="w-9 h-9 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
+        <Icon className="w-5 h-5 text-cyan-400" />
+      </div>
+      <h3 className="text-sm font-bold text-white">{title}</h3>
+      <p className="text-xs text-slate-400 leading-relaxed">{body}</p>
+    </div>
+  );
+}
 
 const STEPS = [
-  { icon: UserCheck, title: 'Register or sign in', desc: 'Create a candidate or recruiter account. Recruiters get their own organization automatically.' },
-  { icon: FileSearch, title: 'Create a job', desc: 'Define the role with required skills, experience, and a job description.' },
-  { icon: Upload, title: 'Upload resumes', desc: 'Drop in PDF or DOCX resumes — they are scanned, stored privately, and parsed.' },
-  { icon: BarChart3, title: 'Review AI scores', desc: 'See ranked candidates with match scores, matched/missing skills, and evidence.' },
+  {
+    n: '01', icon: FileText,
+    title: 'Upload a resume',
+    body: 'PDF or DOCX, up to 5 MB. The document is parsed locally on our servers — your file is never sent to third-party AI services.',
+  },
+  {
+    n: '02', icon: ListChecks,
+    title: 'Paste the job description',
+    body: 'The engine extracts required and preferred skills, experience expectations, and education requirements from the posting.',
+  },
+  {
+    n: '03', icon: Scale,
+    title: 'Get an explainable score',
+    body: 'A transparent weighted score across skill overlap, semantic similarity, experience, education, and preferred skills — with evidence and suggestions.',
+  },
 ];
 
-export default function LandingPage({ onAuth, onEnterAuth }: Props) {
-  const [demoLoading, setDemoLoading] = useState(false);
-  const [demoError, setDemoError] = useState<string | null>(null);
-
-  const enterDemo = async () => {
-    setDemoLoading(true);
-    setDemoError(null);
-    try {
-      const res = await authApi.login({ email: DEMO_EMAIL, password: DEMO_PASSWORD });
-      tokenStore.set(res.token);
-      onAuth(res.user);
-    } catch {
-      setDemoError('Demo login unavailable — the demo service may be waking up. Try again in a minute.');
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
+export default function LandingPage() {
   return (
-    <div className="space-y-20 animate-slide-up">
-      {/* Hero */}
-      <section className="text-center space-y-6 pt-10">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-semibold tracking-wide">
-          <Sparkles className="w-3.5 h-3.5" />
-          AI-powered applicant tracking system
-        </div>
-        <h1 className="text-4xl sm:text-6xl font-black tracking-tight leading-tight">
-          Screen resumes with{' '}
-          <span className="bg-clip-text text-transparent bg-gradient-to-r from-cyan-300 via-sky-400 to-violet-400">
-            explainable AI
-          </span>
-        </h1>
-        <p className="max-w-2xl mx-auto text-slate-400 text-base sm:text-lg leading-relaxed">
-          AI ScreenX parses resumes, matches candidates to jobs with transparent
-          skill-based scoring, and gives recruiters an evidence-backed view of
-          every applicant — no black-box rankings, no protected-characteristic bias.
-        </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-          <button
-            onClick={enterDemo}
-            disabled={demoLoading}
-            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 text-white text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50"
-          >
-            <PlayCircle className="w-4 h-4" />
-            {demoLoading ? 'Waking up demo…' : 'Explore the live demo'}
-          </button>
-          <button
-            onClick={onEnterAuth}
-            className="flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-sm font-semibold text-slate-200 hover:bg-white/10 transition-colors"
-          >
-            Create your own account <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-        {demoError && <p className="text-xs text-rose-400">{demoError}</p>}
-      </section>
-
-      {/* Features */}
-      <section>
-        <h2 className="text-2xl font-bold text-center mb-10">Everything a modern ATS needs</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {FEATURES.map((f) => (
-            <div key={f.title} className="glass-panel p-6 space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center">
-                <f.icon className="w-5 h-5 text-cyan-400" />
-              </div>
-              <h3 className="font-bold text-white text-sm">{f.title}</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">{f.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section>
-        <h2 className="text-2xl font-bold text-center mb-10">How it works</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {STEPS.map((s, i) => (
-            <div key={s.title} className="glass-panel p-6 space-y-3 relative">
-              <span className="absolute top-4 right-5 text-3xl font-black text-white/5">{i + 1}</span>
-              <s.icon className="w-6 h-6 text-violet-400" />
-              <h3 className="font-bold text-white text-sm">{s.title}</h3>
-              <p className="text-xs text-slate-400 leading-relaxed">{s.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Demo section */}
-      <section className="glass-panel p-8 sm:p-10 space-y-6">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 rounded-xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center shrink-0">
-            <PlayCircle className="w-6 h-6 text-violet-400" />
+    <div className="space-y-20">
+      {/* ============ HERO ============ */}
+      <section id="home" aria-labelledby="hero-heading" className="relative pt-6 pb-4">
+        <div className="max-w-3xl mx-auto text-center space-y-6">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[11px] font-bold text-cyan-300 tracking-wide">
+            <Sparkles className="w-3 h-3" /> OPEN SOURCE · EXPLAINABLE AI SCREENING
           </div>
-          <div>
-            <h2 className="text-xl font-bold">Try the recruiter demo</h2>
-            <p className="text-sm text-slate-400 mt-1 leading-relaxed">
-              Sign in to a pre-loaded demo organization with 3 sample jobs and 24
-              screened synthetic candidates. Explore rankings, skill gaps,
-              evidence snippets, candidate comparison, and application statuses.
+          <h1 id="hero-heading" className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-[1.05]">
+            Screen resumes with{' '}
+            <span className="bg-clip-text text-transparent bg-gradient-to-r from-cyan-300 via-cyan-400 to-violet-400">
+              explainable AI
+            </span>
+          </h1>
+          <p className="text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl mx-auto">
+            AI ScreenX is a free, open-source applicant tracking toolkit. Upload a
+            resume, paste a job description, and get a transparent match score —
+            with the skills, evidence, and reasoning shown, not hidden.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <a
+              href="#screening"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 text-sm font-bold text-white hover:opacity-90 transition-opacity shadow-lg shadow-cyan-500/20"
+            >
+              Start Screening <ArrowRight className="w-4 h-4" />
+            </a>
+            <a
+              href="#recruiter-demo"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-sm font-bold text-slate-200 hover:bg-white/10 transition-colors"
+            >
+              <Eye className="w-4 h-4 text-violet-400" /> Explore Recruiter Demo
+            </a>
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold text-slate-300 hover:text-white transition-colors"
+            >
+              <Github className="w-4 h-4" /> View on GitHub
+            </a>
+          </div>
+          <p className="text-[11px] text-muted">
+            No account required · Anonymous session · Delete your data anytime
+          </p>
+        </div>
+      </section>
+
+      {/* ============ FEATURES ============ */}
+      <section aria-label="Product features" className="space-y-6">
+        <SectionHeading
+          kicker="What it does"
+          title="Everything a modern screening workflow needs"
+          subtitle="Built as a real, self-hostable ATS — the public tools below run the same scoring engine as the full product."
+        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger">
+          <FeatureCard icon={FileText} title="Resume parsing" body="Extracts contact info, skills, experience, and education from PDF and DOCX resumes using a deterministic parser with a canonical skill vocabulary." />
+          <FeatureCard icon={Scale} title="Explainable scoring" body="Weighted skill overlap, semantic similarity, experience, education, and preferred-skill components — every point is traceable." />
+          <FeatureCard icon={BrainCircuit} title="Skill ontology" body="A curated taxonomy maps aliases and related skills (e.g. pandas → Python ecosystem) so matching isn't just string equality." />
+          <FeatureCard icon={ShieldCheck} title="Privacy first" body="Public screening runs in isolated anonymous sessions with automatic 30-day expiry and one-click deletion of everything." />
+        </div>
+      </section>
+
+      {/* ============ HOW IT WORKS ============ */}
+      <section id="how-it-works" aria-label="How it works" className="space-y-6">
+        <SectionHeading
+          kicker="How it works"
+          title="Three steps to a transparent match score"
+        />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {STEPS.map((s) => (
+            <div key={s.n} className="glass-panel p-6 space-y-3 relative overflow-hidden">
+              <span className="absolute -top-4 -right-2 text-7xl font-black text-white/[0.04] select-none">{s.n}</span>
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-white/10 flex items-center justify-center">
+                <s.icon className="w-5 h-5 text-cyan-300" />
+              </div>
+              <h3 className="text-base font-bold text-white">{s.title}</h3>
+              <p className="text-xs text-slate-400 leading-relaxed">{s.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ============ PRIVACY / LEARNING / LIMITATIONS ============ */}
+      <section aria-label="Trust and transparency" className="space-y-6">
+        <SectionHeading
+          kicker="Trust & transparency"
+          title="What happens to your data"
+        />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="glass-panel p-6 space-y-3">
+            <div className="flex items-center gap-2 text-cyan-300">
+              <Lock className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Privacy & retention</h3>
+            </div>
+            <ul className="space-y-2 text-xs text-slate-400 leading-relaxed">
+              <li className="flex gap-2"><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Anonymous sessions expire automatically after 30 days.</li>
+              <li className="flex gap-2"><Trash2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Delete a single screening or wipe your entire session instantly.</li>
+              <li className="flex gap-2"><ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-muted" /> Uploads are stored privately and never shared with recruiters or other visitors.</li>
+            </ul>
+          </div>
+          <div className="glass-panel p-6 space-y-3">
+            <div className="flex items-center gap-2 text-violet-300">
+              <HeartHandshake className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Optional learning contribution</h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Screening works fully without contributing anything. If you choose,
+              you can separately consent to share <em>de-identified</em> match
+              features (detected skills, experience length, score signals) to help
+              improve the engine — never your name, email, resume text, or filename.
+              You can withdraw at any time.
+            </p>
+          </div>
+          <div className="glass-panel p-6 space-y-3">
+            <div className="flex items-center gap-2 text-amber-300">
+              <AlertTriangle className="w-4 h-4" /><h3 className="text-sm font-bold text-white">Score limitations</h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Match scores are screening estimates, not hiring decisions or
+              predictions of job performance. They reflect what could be extracted
+              from the documents — formatting, missing sections, or unusual layouts
+              can lower extraction confidence. Always review the underlying
+              evidence before acting on a score.
             </p>
           </div>
         </div>
-        <div className="rounded-xl bg-white/5 border border-white/10 p-5 font-mono text-xs space-y-1">
-          <p><span className="text-slate-500">email:</span> <span className="text-cyan-300">{DEMO_EMAIL}</span></p>
-          <p><span className="text-slate-500">password:</span> <span className="text-cyan-300">{DEMO_PASSWORD}</span></p>
-        </div>
-        <button
-          onClick={enterDemo}
-          disabled={demoLoading}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 text-sm font-semibold text-white hover:bg-white/10 transition-colors disabled:opacity-50"
-        >
-          <PlayCircle className="w-4 h-4" />
-          {demoLoading ? 'Signing in…' : 'Enter demo as recruiter'}
-        </button>
-        <div className="flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
-          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-500/70" />
-          <p>
-            This is a public demo running on free-tier infrastructure. All demo
-            data is synthetic — no real resumes or personal information. Resume
-            uploads are disabled; explore the pre-loaded screening results
-            instead. The demo service may sleep after periods of inactivity and
-            take ~1 minute to wake.
+      </section>
+
+      {/* ============ SCREENING TOOL ============ */}
+      <section id="screening" aria-label="Resume screening" className="space-y-6">
+        <SectionHeading
+          kicker="Try it now"
+          title="Screen your resume"
+          subtitle="Runs the real engine — same code path as the full ATS. Supported formats: PDF and DOCX up to 5 MB."
+        />
+        <PublicScreening />
+      </section>
+
+      {/* ============ RECRUITER DEMO ============ */}
+      <section id="recruiter-demo" aria-label="Recruiter demo" className="space-y-6">
+        <SectionHeading
+          kicker="For recruiters"
+          title="See the recruiter workspace"
+          subtitle="A read-only tour of the full ATS dashboard using clearly labeled synthetic data."
+        />
+        <RecruiterDemo />
+      </section>
+
+      {/* ============ ABOUT ============ */}
+      <section id="about" aria-label="About AI ScreenX" className="space-y-6">
+        <SectionHeading
+          kicker="About"
+          title="An open-source ATS you can actually audit"
+        />
+        <div className="glass-panel p-6 sm:p-8 space-y-4 max-w-3xl">
+          <p className="text-sm text-slate-300 leading-relaxed">
+            AI ScreenX is an open-source applicant tracking system built around one
+            principle: <strong className="text-white">screening should be explainable</strong>.
+            Every match score decomposes into inspectable components — skill overlap,
+            semantic similarity, experience fit, education fit, and preferred skills —
+            and every claim links back to evidence extracted from the actual documents.
           </p>
+          <p className="text-sm text-slate-400 leading-relaxed">
+            The matching engine is deterministic (TF-IDF semantic similarity over a
+            curated skill ontology — no black-box embeddings in the production path),
+            versioned via <code className="text-cyan-300 text-xs">scoring-v2</code>,
+            and evaluated against a reproducible synthetic benchmark in the repository.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-xs font-bold text-slate-200 hover:bg-white/10 transition-colors"
+            >
+              <Github className="w-3.5 h-3.5" /> Star on GitHub <ChevronRight className="w-3 h-3" />
+            </a>
+            <span className="text-[11px] text-muted">
+              Backend: FastAPI · Frontend: React + TypeScript + Tailwind · Self-hostable
+            </span>
+          </div>
         </div>
       </section>
     </div>
