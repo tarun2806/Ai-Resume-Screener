@@ -648,7 +648,7 @@ export default function RecruiterDashboard({ user }: { user: User }) {
                       </>
                     ) : (
                       <span className="text-[10px] font-semibold text-amber-400/80 border border-amber-500/20 rounded-lg px-3 py-2">
-                        Uploads disabled — demo data only
+                        Uploads disabled in this environment
                       </span>
                     )}
                   </div>

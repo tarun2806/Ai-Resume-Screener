@@ -15,16 +15,17 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import (AnonymousSession, LearningContribution, PublicScreening,
-                  get_db, utcnow)
+from ..db import (AnonymousSession, LearningContribution, PublicResumeDocument,
+                  PublicScreening, get_db, utcnow)
 from ..ratelimit import limiter
 from ..services import storage as storage_mod
 from ..services import retention
@@ -32,6 +33,9 @@ from ..services.analysis import run_analysis
 from ..services.audit import record as audit_record
 from ..services import demo_data, learning
 from ..services.parser_guard import ParserTimeout, run_cpu_task
+from ..services.resume_document import build_document
+from ..services.resume_improver import generate_suggestions
+from ..services.resume_pdf import TEMPLATES as RESUME_TEMPLATES, render_resume_pdf
 from ..services.scanner import MalwareDetected, ScannerUnavailable, scan_bytes
 from ..services.storage import delete_with_retry
 from ..utils.parser import extract_text
@@ -167,11 +171,17 @@ def revoke_session(request: Request,
     """Revoke this session and delete all of its screening data."""
     rows = db.query(PublicScreening).filter(
         PublicScreening.session_id == session.id).all()
+    docs = db.query(PublicResumeDocument).filter(
+        PublicResumeDocument.session_id == session.id).all()
     storage_failures = 0
     for row in rows:
         if row.resume_storage_key and not delete_with_retry(row.resume_storage_key):
             storage_failures += 1
         db.delete(row)
+    for doc in docs:
+        if doc.storage_key and not delete_with_retry(doc.storage_key):
+            storage_failures += 1
+        db.delete(doc)
     session.revoked_at = utcnow()
     learning.purge_session_learning(db, session.id)
     db.commit()
@@ -179,6 +189,7 @@ def revoke_session(request: Request,
                  resource_type="anonymous_session", resource_id=session.id,
                  outcome="success" if not storage_failures else "partial",
                  metadata={"screenings_deleted": len(rows),
+                           "resume_documents_deleted": len(docs),
                            "storage_failures": storage_failures})
     db.commit()
     return {"revoked": True}
@@ -405,6 +416,274 @@ def delete_contribution(request: Request, contribution_id: int,
     audit_record(db, action="anon_contribution_deleted",
                  resource_type="learning_contribution",
                  resource_id=contribution_id)
+    db.commit()
+    return {"deleted": True}
+
+
+# ---------- resume builder & PDF generation (session-scoped) ----------
+#
+# The applicant-facing improvement workflow: parse an uploaded resume into
+# an editable ResumeDocument, get deterministic suggestions, render a PDF
+# from the reviewed document, and download it later — all bound to the
+# anonymous session and covered by the same retention/deletion rules.
+
+MAX_DOCUMENT_JSON = 200_000  # ~200 KB of edited resume JSON
+
+
+def _clean_document(raw: Any) -> dict:
+    """Validate + bound an inbound ResumeDocument payload."""
+    if not isinstance(raw, dict):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="document must be an object")
+    if len(json.dumps(raw, default=str)) > MAX_DOCUMENT_JSON:
+        raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                            detail="Resume document is too large")
+    return raw
+
+
+def _clean_analysis_context(raw: Any) -> dict | None:
+    """Keep only the skill lists the suggestion engine reads — nothing
+    else from a client-supplied analysis payload is trusted."""
+    if not isinstance(raw, dict):
+        return None
+
+    def _strs(key: str) -> list[str]:
+        v = raw.get(key)
+        if not isinstance(v, list):
+            return []
+        return [str(s)[:100] for s in v[:50] if isinstance(s, (str, int, float))]
+
+    return {
+        "matched_skills": _strs("matched_skills"),
+        "missing_skills": _strs("missing_skills"),
+        "preferred_skills": _strs("preferred_skills"),
+    }
+
+
+def _owned_resume_document(db: Session, session: AnonymousSession,
+                           doc_id: int) -> PublicResumeDocument:
+    row = db.query(PublicResumeDocument).filter(
+        PublicResumeDocument.id == doc_id,
+        PublicResumeDocument.session_id == session.id).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Resume document not found")
+    return row
+
+
+def _resume_doc_payload(row: PublicResumeDocument) -> dict:
+    try:
+        doc = json.loads(row.document_json or "{}")
+    except (ValueError, TypeError):
+        doc = {}
+    return {
+        "id": row.id,
+        "filename": row.filename,
+        "template": row.template,
+        "source_screening_id": row.source_screening_id,
+        "document": doc,
+        "has_pdf": bool(row.storage_key),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+        "expires_at": _aware(row.expires_at).isoformat(),
+    }
+
+
+@router.post("/resume/parse", status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/minute")
+async def parse_resume_document(
+    request: Request,
+    session: AnonymousSession = Depends(get_anon_session),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+):
+    """Parse an uploaded resume into an editable ResumeDocument.
+    Returns the structured document only — nothing is persisted."""
+    ensure_uploads_enabled()
+    try:
+        data = await read_and_validate(file)
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail=str(exc)) from exc
+    try:
+        scan_bytes(data)
+    except MalwareDetected as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Uploaded file failed the malware scan") from exc
+    except ScannerUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="File scanning is temporarily unavailable; please retry") from exc
+
+    def _parse() -> dict:
+        text = extract_text(data, file.filename or "")
+        if len(text) > settings.max_extracted_chars:
+            text = text[:settings.max_extracted_chars]
+        if len(text.strip()) < 50:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="Could not extract enough text from the resume")
+        return build_document(text)
+
+    try:
+        document = run_cpu_task(_parse)
+    except ParserTimeout as exc:
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+                            detail="Document processing timed out; please try a simpler file") from exc
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Could not parse the uploaded document") from exc
+    return {"document": document}
+
+
+@router.post("/resume/suggestions")
+@limiter.limit(settings.rate_limit_public_write)
+def resume_suggestions(
+    request: Request,
+    body: dict,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    """Deterministic improvement suggestions for an edited document.
+    Optional ``analysis`` context (from a prior screening) supplies the
+    job's skill lists; only skill fields are read from it."""
+    document = _clean_document(body.get("document"))
+    analysis = _clean_analysis_context(body.get("analysis"))
+    return {"suggestions": generate_suggestions(document, analysis)}
+
+
+@router.post("/resume/documents", status_code=status.HTTP_201_CREATED)
+@limiter.limit("10/minute")
+async def render_resume_document(
+    request: Request,
+    body: dict,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    """Render the reviewed document to PDF and store it privately under
+    the session's anon/ prefix. Returns metadata; download via /download."""
+    document = _clean_document(body.get("document"))
+    template = str(body.get("template") or "ats")
+    if template not in RESUME_TEMPLATES:
+        template = "ats"
+    source_id = body.get("source_screening_id")
+    source_id = int(source_id) if isinstance(source_id, int) or (
+        isinstance(source_id, str) and source_id.isdigit()) else None
+    if source_id is not None:
+        # Source screening must belong to this session (no existence leak).
+        _owned_screening(db, session, source_id)
+
+    count = db.query(PublicResumeDocument).filter(
+        PublicResumeDocument.session_id == session.id).count()
+    if count >= settings.anon_max_screenings_per_session:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail="Session document limit reached")
+
+    def _render_and_store() -> tuple[bytes, str]:
+        pdf = render_resume_pdf(document, template)
+        key = f"anon/{session.id}/resume-{uuid.uuid4().hex}.pdf"
+        storage_mod.get_storage().put(key, pdf)
+        return pdf, key
+
+    try:
+        pdf_bytes, storage_key = await asyncio.to_thread(_render_and_store)
+    except HTTPException:
+        raise
+    except Exception:
+        log.exception("resume PDF render/store failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            detail="Failed to generate the resume PDF") from None
+
+    name = re.sub(r"[^A-Za-z0-9 _-]", "", str(document.get("name") or "resume"))[:60].strip() or "resume"
+    filename = f"{name}-resume.pdf"
+    row = PublicResumeDocument(
+        session_id=session.id,
+        source_screening_id=source_id,
+        filename=filename,
+        template=template,
+        document_json=json.dumps(document, default=str),
+        storage_key=storage_key,
+        expires_at=_aware(session.expires_at),
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    audit_record(db, action="anon_resume_document_created",
+                 resource_type="public_resume_document", resource_id=row.id,
+                 metadata={"template": template, "size_bytes": len(pdf_bytes)})
+    db.commit()
+    return _resume_doc_payload(row)
+
+
+@router.get("/resume/documents")
+@limiter.limit(settings.rate_limit_public_read)
+def list_resume_documents(
+    request: Request,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    rows = (db.query(PublicResumeDocument)
+            .filter(PublicResumeDocument.session_id == session.id)
+            .order_by(PublicResumeDocument.id.desc()).limit(100).all())
+    return {"documents": [_resume_doc_payload(r) for r in rows]}
+
+
+@router.get("/resume/documents/{doc_id}")
+@limiter.limit(settings.rate_limit_public_read)
+def get_resume_document(
+    request: Request,
+    doc_id: int,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    return _resume_doc_payload(_owned_resume_document(db, session, doc_id))
+
+
+@router.get("/resume/documents/{doc_id}/download")
+@limiter.limit(settings.rate_limit_public_read)
+def download_resume_document(
+    request: Request,
+    doc_id: int,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    """Stream the generated PDF. Session-authenticated only — never a
+    public URL."""
+    row = _owned_resume_document(db, session, doc_id)
+    if not row.storage_key:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="No PDF stored for this document")
+    try:
+        content = storage_mod.get_storage().get(row.storage_key)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="Stored PDF unavailable") from None
+    audit_record(db, action="anon_resume_document_downloaded",
+                 resource_type="public_resume_document", resource_id=row.id)
+    db.commit()
+    safe = row.filename.replace('"', "").replace("\\", "_") or "resume.pdf"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe}"'},
+    )
+
+
+@router.delete("/resume/documents/{doc_id}", status_code=status.HTTP_200_OK)
+@limiter.limit(settings.rate_limit_public_write)
+def delete_resume_document(
+    request: Request,
+    doc_id: int,
+    session: AnonymousSession = Depends(get_anon_session),
+    db: Session = Depends(get_db),
+):
+    row = _owned_resume_document(db, session, doc_id)
+    storage_failed = bool(row.storage_key) and not delete_with_retry(row.storage_key)
+    db.delete(row)
+    db.commit()
+    audit_record(db, action="anon_resume_document_deleted",
+                 resource_type="public_resume_document", resource_id=doc_id,
+                 outcome="success" if not storage_failed else "partial",
+                 metadata={"storage_delete_failed": storage_failed})
     db.commit()
     return {"deleted": True}
 

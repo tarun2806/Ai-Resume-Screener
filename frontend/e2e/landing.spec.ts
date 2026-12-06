@@ -12,20 +12,21 @@ test.describe('Public landing page', () => {
     await expect(page.getByText(/Score limitations/i)).toBeVisible();
     // CTAs
     await expect(page.getByRole('link', { name: /Start Screening/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Explore Recruiter Demo/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Explore Recruiter Screening/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /View on GitHub/i }).first()).toBeVisible();
   });
 
-  test('public navigation contains no login/signup/create-account', async ({ page }) => {
+  test('public navigation exposes sign-in but no forced auth', async ({ page }) => {
     await page.goto('/');
     const nav = page.locator('header nav').first();
-    for (const label of ['Home', 'Resume Screening', 'Recruiter Demo', 'How It Works', 'About']) {
+    for (const label of ['Home', 'Resume Screening', 'Recruiter Screening', 'How It Works', 'About']) {
       await expect(nav.getByRole('link', { name: label, exact: true })).toBeVisible();
     }
     await expect(nav.getByRole('link', { name: /github/i })).toBeVisible();
-    // No auth affordances anywhere on the public page
-    await expect(page.getByRole('button', { name: /sign up|log in|create account|create your own/i })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /sign in|log in|sign up/i })).toHaveCount(0);
+    // A single optional sign-in affordance; no registration wall on landing
+    await expect(nav.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /sign up|create account|create your own/i })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /sign up/i })).toHaveCount(0);
   });
 
   test('anchor navigation scrolls to sections', async ({ page }) => {
@@ -38,7 +39,7 @@ test.describe('Public landing page', () => {
 
   test('screening form enforces validation before submit', async ({ page }) => {
     await page.goto('/');
-    const submit = page.getByRole('button', { name: /Screen my resume/i });
+    const submit = page.getByRole('button', { name: /Analyse My Resume/i });
     await expect(submit).toBeDisabled();
     await page.locator('#job-description').fill('too short');
     await expect(submit).toBeDisabled();
@@ -48,13 +49,21 @@ test.describe('Public landing page', () => {
     await expect(submit).toBeDisabled();
   });
 
-  test('recruiter demo renders synthetic read-only data', async ({ page }) => {
+  test('recruiter screening renders sample read-only data', async ({ page }) => {
     await page.goto('/');
-    await page.locator('#recruiter-demo').scrollIntoViewIfNeeded();
+    await page.locator('#recruiter-screening').scrollIntoViewIfNeeded();
     // Demo scoring is CPU-bound; allow generous time
-    await expect(page.locator('#recruiter-demo').getByText(/\d+%/).first()).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('#recruiter-demo').getByText(/synthetic/i).first()).toBeVisible();
-    await expect(page.locator('#recruiter-demo').getByText(/read-only/i).first()).toBeVisible();
+    await expect(page.locator('#recruiter-screening').getByText(/\d+%/).first()).toBeVisible({ timeout: 60_000 });
+    await expect(page.locator('#recruiter-screening').getByText(/fictional|sample data/i).first()).toBeVisible();
+    await expect(page.locator('#recruiter-screening').getByText(/read-only/i).first()).toBeVisible();
+
+    // Regression: matched/missing skill chips must render real data from
+    // match_result — evidence and skill lists must never both be empty.
+    await page.locator('#recruiter-screening button', { hasText: /\d+%/ }).first().click();
+    const matchedCol = page.locator('#recruiter-screening').getByText('Required skills matched', { exact: true }).locator('..');
+    await expect(matchedCol).toBeVisible({ timeout: 60_000 });
+    await expect(matchedCol.getByText('none detected')).toHaveCount(0);
+    await expect(matchedCol.locator('span').nth(1)).toBeVisible();
   });
 
   test('works on mobile viewport without horizontal overflow', async ({ page }) => {

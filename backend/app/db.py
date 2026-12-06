@@ -210,6 +210,9 @@ class AnonymousSession(Base):
 
     screenings = relationship("PublicScreening", back_populates="session",
                               cascade="all, delete-orphan")
+    resume_documents = relationship("PublicResumeDocument",
+                                    back_populates="session",
+                                    cascade="all, delete-orphan")
 
 
 class PublicScreening(Base):
@@ -232,6 +235,32 @@ class PublicScreening(Base):
     expires_at = Column(DateTime, nullable=False, index=True)
 
     session = relationship("AnonymousSession", back_populates="screenings")
+
+
+class PublicResumeDocument(Base):
+    """A resume document generated/edited inside an anonymous session.
+
+    Stores the edited ResumeDocument JSON plus the rendered PDF object key.
+    Bound to the session lifecycle: revoked/expired sessions delete these
+    rows (cascade) and their storage objects (explicit sweep)."""
+    __tablename__ = "public_resume_documents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(Integer, ForeignKey("anonymous_sessions.id"),
+                        nullable=False, index=True)
+    source_screening_id = Column(Integer,
+                                 ForeignKey("public_screenings.id"),
+                                 nullable=True, index=True)
+    filename = Column(String(255), default="resume.pdf")
+    template = Column(String(40), default="ats")
+    document_json = Column(Text, default="{}")   # edited ResumeDocument
+    storage_key = Column(String(300), default="", index=True)
+    created_at = Column(DateTime, default=utcnow)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+    session = relationship("AnonymousSession",
+                           back_populates="resume_documents")
+    source_screening = relationship("PublicScreening")
 
 
 class LearningConsent(Base):

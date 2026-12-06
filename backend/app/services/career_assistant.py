@@ -38,7 +38,12 @@ class CareerAssistant:
             improvement_plan.append({
                 "type": "Skill Addition",
                 "skill": skill_name,
-                "suggestion": f"Explicitly mention your experience with '{skill_name}' in your 'Professional Experience' or 'Skills' section. The job specifically requires this {category}.",
+                "suggestion": (
+                    f"If you have practical experience with '{skill_name}', "
+                    f"consider highlighting relevant projects or responsibilities "
+                    f"in your resume. This job lists {category} as a requirement; "
+                    f"its absence here does not mean you lack the skill."
+                ),
                 "estimated_score_increase": f"+{impact}%"
             })
             
@@ -64,9 +69,9 @@ class CareerAssistant:
             "missing_key_skills": [s["name"].title() for s in top_missing],
             "improvement_plan": improvement_plan,
             "next_steps": [
-                "1. Update your resume with the suggested keywords above.",
+                "1. Review the suggestions and update your resume with accurate, relevant detail.",
                 "2. Focus on quantifiable achievements in your work history.",
-                "3. Re-upload your resume to AI ScreenX to see your new improved score!"
+                "3. Re-upload your resume to AI ScreenX to see your updated match analysis."
             ]
         }
 

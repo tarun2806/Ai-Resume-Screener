@@ -4,7 +4,7 @@ from typing import Dict, Any
 
 from app.auth import get_current_user
 
-from app.services.analysis import run_analysis
+from app.services.analysis import match_verdict, run_analysis
 from app.services.semantic_matcher import SemanticMatcher
 from app.services.career_assistant import CareerAssistant
 from app.services.nlp_processor import AdvancedNLPProcessor
@@ -52,12 +52,7 @@ async def calculate_match(request: Request, body: MatchRequest, _user=Depends(ge
         )
 
         score = match_result["final_score"]
-        verdict = (
-            "Excellent Match" if score >= 85
-            else "Strong Growth Potential" if score >= 70
-            else "Good Foundational Match" if score >= 50
-            else "Needs Improvement"
-        )
+        verdict = match_verdict(score)
 
         res_canon = {s.lower() for s in resume_info["skills"]}
         matched_explicit = [

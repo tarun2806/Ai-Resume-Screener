@@ -12,7 +12,7 @@ const ScoreRing = ({ score, size = 200 }: { score: number; size?: number }) => {
     const radius = (size / 2) - 12;
     const circumference = 2 * Math.PI * radius;
     const offset = circumference - (score / 100) * circumference;
-    const color = score >= 80 ? '#10b981' : score >= 60 ? '#06b6d4' : score >= 40 ? '#8b5cf6' : '#ef4444';
+    const color = score >= 85 ? '#10b981' : score >= 70 ? '#06b6d4' : score >= 50 ? '#f59e0b' : '#ef4444';
 
     return (
         <div className="score-ring-container flex items-center justify-center" style={{ width: size, height: size }}>
@@ -110,11 +110,12 @@ const CandidateDashboard = () => {
 
     const verdictConfig = useMemo(() => {
         if (!result) return null;
+        // Display categories banded by score — never hiring decisions.
         const s = result.overall_score;
-        if (s >= 80) return { text: 'Excellent Match', color: '#10b981', bg: 'from-emerald-500/10 to-emerald-500/5', icon: Flame };
-        if (s >= 60) return { text: 'Strong Potential', color: '#06b6d4', bg: 'from-cyan-500/10 to-cyan-500/5', icon: TrendingUp };
-        if (s >= 40) return { text: 'Needs Work', color: '#8b5cf6', bg: 'from-violet-500/10 to-violet-500/5', icon: Target };
-        return { text: 'Major Gaps', color: '#ef4444', bg: 'from-red-500/10 to-red-500/5', icon: AlertCircle };
+        if (s >= 85) return { text: 'High Match', color: '#10b981', bg: 'from-emerald-500/10 to-emerald-500/5', icon: Flame };
+        if (s >= 70) return { text: 'Good Match', color: '#06b6d4', bg: 'from-cyan-500/10 to-cyan-500/5', icon: TrendingUp };
+        if (s >= 50) return { text: 'Partial Match', color: '#f59e0b', bg: 'from-amber-500/10 to-amber-500/5', icon: Target };
+        return { text: 'Low Match', color: '#ef4444', bg: 'from-red-500/10 to-red-500/5', icon: AlertCircle };
     }, [result]);
 
     if (!uploadsEnabled) {
@@ -123,9 +124,9 @@ const CandidateDashboard = () => {
                 <BrainCircuit className="w-10 h-10 text-muted mx-auto" />
                 <h2 className="text-lg font-bold text-white">Resume analysis unavailable</h2>
                 <p className="text-xs text-muted max-w-md mx-auto leading-relaxed">
-                    This public demo does not accept resume uploads. Explore the
-                    pre-loaded demo data from the recruiter dashboard instead —
-                    or check the Jobs tab to browse open positions.
+                    Uploads are temporarily unavailable in this environment.
+                    You can still browse the recruiter screening preview on the
+                    public page to see how matching works.
                 </p>
             </div>
         );
@@ -312,12 +313,12 @@ const CandidateDashboard = () => {
                                             <verdictConfig.icon className="w-6 h-6" style={{ color: verdictConfig.color }} />
                                         </div>
                                         <div>
-                                            <p className="text-[10px] font-bold text-muted uppercase tracking-widest">AI Verdict</p>
+                                            <p className="text-[10px] font-bold text-muted uppercase tracking-widest">Match Category</p>
                                             <p className="text-xl font-black" style={{ color: verdictConfig.color }}>{verdictConfig.text}</p>
                                         </div>
                                     </div>
                                     <div className="text-right hidden sm:block">
-                                        <p className="text-[10px] text-muted font-medium">Powered by SBERT + Custom Ontology</p>
+                                        <p className="text-[10px] text-muted font-medium">Deterministic matching + semantic similarity</p>
                                     </div>
                                 </div>
                             )}
@@ -398,7 +399,7 @@ const CandidateDashboard = () => {
                             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 rounded-2xl bg-black/30 border border-white/5 text-[9px] font-medium text-muted">
                                 <div className="flex items-center gap-2">
                                     <Cpu className="w-3 h-3 text-cyan-500/30" />
-                                    <span>Engine v2.0 • SBERT + Custom Ontology</span>
+                                    <span>Engine v2.0 • Deterministic matching + semantic similarity</span>
                                 </div>
                                 <span>Made with ❤️ by Tarun S • © 2025</span>
                             </div>

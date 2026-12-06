@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Sparkles, LogOut, User as UserIcon, ShieldCheck, Github } from 'lucide-react';
+import { LogOut, User as UserIcon, ShieldCheck, Github } from 'lucide-react';
 import LandingPage from './components/LandingPage';
+import AuthPage from './components/AuthPage';
 import CandidatePortal from './pages/CandidatePortal';
 import RecruiterDashboard from './pages/RecruiterDashboard';
 import { authApi, tokenStore } from './lib/api';
@@ -11,12 +12,12 @@ const GITHUB_URL = 'https://github.com/tarun2806/Ai-Resume-Screener';
 const NAV_LINKS = [
   { label: 'Home', href: '#home' },
   { label: 'Resume Screening', href: '#screening' },
-  { label: 'Recruiter Demo', href: '#recruiter-demo' },
+  { label: 'Recruiter Screening', href: '#recruiter-screening' },
   { label: 'How It Works', href: '#how-it-works' },
   { label: 'About', href: '#about' },
 ];
 
-function PublicNav() {
+function PublicNav({ onSignIn }: { onSignIn: () => void }) {
   return (
     <nav aria-label="Primary" className="hidden md:flex items-center gap-1">
       {NAV_LINKS.map((l) => (
@@ -28,6 +29,12 @@ function PublicNav() {
           {l.label}
         </a>
       ))}
+      <button
+        onClick={onSignIn}
+        className="ml-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+      >
+        Sign in
+      </button>
       <a
         href={GITHUB_URL}
         target="_blank"
@@ -43,6 +50,7 @@ function PublicNav() {
 
 function App() {
   const [user, setUser] = useState<User | null>(null);
+  const [showAuth, setShowAuth] = useState(false);
   const [booting, setBooting] = useState(() => !!tokenStore.get());
 
   useEffect(() => {
@@ -68,22 +76,22 @@ function App() {
       </a>
       <header className="fixed top-0 left-0 right-0 h-16 bg-[#050a14]/80 backdrop-blur-2xl z-50 px-4 sm:px-6 flex items-center justify-between border-b border-white/5">
         <a href="#home" className="flex items-center gap-3" aria-label="AI ScreenX — home">
-          <div className="w-10 h-10 bg-gradient-to-br from-cyan-400 to-violet-500 rounded-xl flex items-center justify-center shadow-lg shadow-cyan-500/20">
-            <Sparkles className="w-5 h-5 text-white" />
+          <div className="w-10 h-10 rounded-xl overflow-hidden shadow-lg shadow-cyan-500/20 ring-1 ring-white/10">
+            <img src="/ai-screenx-icon.png" alt="" className="w-full h-full object-cover" />
           </div>
           <div className="flex flex-col">
             <span className="text-lg font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-100 to-slate-300">
               AI ScreenX
             </span>
             <span className="text-[9px] font-semibold text-muted tracking-widest uppercase -mt-0.5">
-              Intelligent ATS
+              Resume Screening &amp; JD Matching
             </span>
           </div>
         </a>
 
         {!user && (
           <>
-            <PublicNav />
+            <PublicNav onSignIn={() => setShowAuth(true)} />
             {/* Mobile nav: horizontally scrollable compact links */}
             <nav aria-label="Primary mobile" className="md:hidden flex items-center gap-0.5 overflow-x-auto max-w-[55vw]">
               {NAV_LINKS.map((l) => (
@@ -95,6 +103,12 @@ function App() {
                   {l.label}
                 </a>
               ))}
+              <button
+                onClick={() => setShowAuth(true)}
+                className="px-2 py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-white whitespace-nowrap"
+              >
+                Sign in
+              </button>
               <a
                 href={GITHUB_URL}
                 target="_blank"
@@ -134,7 +148,11 @@ function App() {
             <div className="w-10 h-10 border-2 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin" />
           </div>
         ) : !user ? (
-          <LandingPage />
+          showAuth ? (
+            <AuthPage onDone={setUser} onCancel={() => setShowAuth(false)} />
+          ) : (
+            <LandingPage />
+          )
         ) : user.role === 'candidate' ? (
           <CandidatePortal />
         ) : (
@@ -144,7 +162,7 @@ function App() {
 
       <footer className="border-t border-white/5 py-6 px-6 text-center">
         <p className="text-[10px] font-medium text-muted tracking-wider">
-          AI ScreenX ATS • Deterministic skill matching • Explainable scores •{' '}
+          AI ScreenX • Deterministic skill matching • Explainable scores •{' '}
           <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-slate-400 underline underline-offset-2">
             Source on GitHub
           </a>

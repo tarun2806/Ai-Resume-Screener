@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FileUp, Loader2, Trash2, ShieldCheck, AlertTriangle, CheckCircle2,
-  User, Briefcase, GraduationCap, Wrench, Lightbulb, ChevronDown, BarChart3,
+  User, Briefcase, GraduationCap, Wrench, Lightbulb, ChevronDown, BarChart3, Wand2,
 } from 'lucide-react';
 import { publicApi, consentApi, type PublicScreening, type ConsentState } from '../lib/api';
 import { usePublicConfig } from '../hooks/usePublicConfig';
@@ -33,21 +33,24 @@ function educationText(v: unknown): string | null {
 }
 
 function scoreColor(score: number): string {
-  if (score >= 75) return 'text-emerald-400';
+  if (score >= 85) return 'text-emerald-400';
+  if (score >= 70) return 'text-cyan-300';
   if (score >= 50) return 'text-amber-400';
   return 'text-rose-400';
 }
 
-function verdictBadge(v?: string) {
-  if (!v) return null;
-  const good = v.toLowerCase().includes('excellent') || v.toLowerCase().includes('strong');
-  return (
-    <span className={`text-xs font-bold px-3 py-1 rounded-full border ${
-      good ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
-          : 'bg-cyan-500/10 border-cyan-500/20 text-cyan-300'}`}>
-      {v}
-    </span>
-  );
+// Display categories banded by score — never hiring decisions or
+// predictions of candidate success.
+function verdictBadge(score: number) {
+  const label = score >= 85 ? 'High Match'
+    : score >= 70 ? 'Good Match'
+    : score >= 50 ? 'Partial Match'
+    : 'Low Match';
+  const cls = score >= 85 ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300'
+    : score >= 70 ? 'bg-cyan-500/10 border-cyan-500/20 text-cyan-300'
+    : score >= 50 ? 'bg-amber-500/10 border-amber-500/20 text-amber-300'
+    : 'bg-rose-500/10 border-rose-500/20 text-rose-300';
+  return <span className={`text-xs font-bold px-3 py-1 rounded-full border ${cls}`}>{label}</span>;
 }
 
 function Chip({ children, tone = 'slate' }: { children: React.ReactNode; tone?: 'slate' | 'green' | 'amber' | 'cyan' }) {
@@ -68,7 +71,9 @@ function SectionTitle({ icon: Icon, children }: { icon: React.ElementType; child
   );
 }
 
-export default function PublicScreening() {
+export default function PublicScreening({ onImprove }: {
+  onImprove?: (file: File, analysis: Record<string, unknown>, screeningId: number) => void;
+}) {
   const { uploads_enabled, malware_scanning } = usePublicConfig();
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -225,10 +230,10 @@ export default function PublicScreening() {
           <FileUp className="w-6 h-6 text-cyan-400" />
         </div>
         <div>
-          <h2 className="text-xl font-bold">Try public screening — no signup needed</h2>
+          <h2 className="text-xl font-bold">Resume–Job Match Analysis</h2>
           <p className="text-sm text-slate-400 mt-1 leading-relaxed">
-            Upload a resume (PDF or DOCX) and paste a job description to get an
-            instant, explainable match score. Everything runs in an isolated
+            Upload your resume and provide a job description to receive a
+            detailed compatibility analysis. Everything runs in an isolated
             anonymous session — no account, no email, nothing shared with recruiters.
           </p>
         </div>
@@ -236,13 +241,13 @@ export default function PublicScreening() {
 
       {!uploads_enabled ? (
         <p className="text-sm text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-          Uploads are temporarily disabled in this demo environment.
+          Uploads are temporarily unavailable in this environment.
         </p>
       ) : (
         <>
         {malware_scanning === 'disabled' && (
           <p className="text-sm text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-            Note: this environment does not run malware scanning on uploads.
+            File scanning is not enabled in this environment — upload only documents you trust.
           </p>
         )}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -310,7 +315,7 @@ export default function PublicScreening() {
                 className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 text-sm font-bold text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileUp className="w-4 h-4" />}
-                {loading ? 'Analyzing…' : result ? 'Screen another resume' : 'Screen my resume'}
+                {loading ? 'Analyzing…' : result ? 'Start New Analysis' : 'Analyse My Resume'}
               </button>
               {loading && (
                 <span className="text-xs text-muted" role="status">
@@ -331,6 +336,7 @@ export default function PublicScreening() {
           {/* Result column */}
           <div className="space-y-3">
             {result ? (
+              <>
               <div
                 className="rounded-xl bg-white/5 border border-white/10 p-5 space-y-4 max-h-[560px] overflow-y-auto"
                 aria-live="polite"
@@ -340,12 +346,15 @@ export default function PublicScreening() {
                   <div role="img" aria-label={`Overall match score: ${Math.round(result.score)} percent out of 100`}>
                     <p className="text-xs text-muted">Compatibility score</p>
                     <p className={`text-3xl font-black ${scoreColor(result.score)}`}>{Math.round(result.score)}%</p>
-                    {confidence != null && (
-                      <p className="text-[11px] text-muted mt-0.5">Extraction confidence: {Math.round(confidence)}%</p>
+                    {confidence != null && confidence >= 90 && (
+                      <p className="text-[11px] text-muted mt-0.5">Resume extraction completed</p>
+                    )}
+                    {confidence != null && confidence < 90 && (
+                      <p className="text-[11px] text-amber-300/90 mt-0.5">Partial extraction — some resume content may not have been detected</p>
                     )}
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
-                    {verdictBadge(result.verdict)}
+                    {verdictBadge(result.score)}
                     <p className="text-[10px] text-muted text-right max-w-[180px]">
                       Screening estimate only — not a prediction of hiring outcome.
                     </p>
@@ -461,7 +470,7 @@ export default function PublicScreening() {
                   )}
                   {missing.length > 0 && (
                     <div>
-                      <p className="text-xs font-semibold text-amber-400 mb-1">Missing required skills</p>
+                      <p className="text-xs font-semibold text-amber-400 mb-1">Required skills not identified in your resume</p>
                       <div className="flex flex-wrap gap-1.5">
                         {missing.map((s) => <Chip key={s} tone="amber">{s}</Chip>)}
                       </div>
@@ -526,6 +535,15 @@ export default function PublicScreening() {
                   </div>
                 )}
               </div>
+              {onImprove && file && (
+                <button
+                  onClick={() => onImprove(file, (result.analysis ?? {}) as Record<string, unknown>, result.id)}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-500/15 border border-violet-500/25 text-xs font-bold text-violet-300 hover:bg-violet-500/25 transition-colors"
+                >
+                  <Wand2 className="w-3.5 h-3.5" /> Improve My Resume — get suggestions &amp; export a PDF
+                </button>
+              )}
+              </>
             ) : (
               <div className="h-full min-h-[220px] rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center text-center p-6 space-y-2">
                 <ShieldCheck className="w-8 h-8 text-muted" />
@@ -542,7 +560,7 @@ export default function PublicScreening() {
       {/* Session history */}
       {history.length > 0 && (
         <div className="space-y-2">
-          <p className="text-xs font-bold text-slate-400" id="history-heading">Your screenings this session ({history.length})</p>
+          <p className="text-xs font-bold text-slate-400" id="history-heading">Recent analyses ({history.length})</p>
           <div className="space-y-1.5" role="list" aria-labelledby="history-heading">
             {history.map((h) => (
               <div key={h.id} role="listitem" className="flex items-center justify-between gap-3 rounded-lg bg-white/5 border border-white/10 px-3 py-2">

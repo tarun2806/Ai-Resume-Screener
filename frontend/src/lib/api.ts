@@ -388,6 +388,93 @@ export const demoApi = {
   analytics: () => api.get<Record<string, unknown>>('/public/demo/analytics').then((r) => r.data),
 };
 
+// ---------- resume builder & PDF generation (anonymous session) ----------
+export interface ResumeLink { label: string; url: string }
+export interface ResumeExperienceEntry { title: string; subtitle: string; dates: string; bullets: string[] }
+export interface ResumeProject { name: string; description: string; dates: string; bullets: string[]; link: string }
+export interface ResumeEducation { degree: string | null; institution: string | null; year: string | null; raw: string }
+export interface ResumeDocument {
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  location: string | null;
+  links: ResumeLink[];
+  summary: string;
+  skills: string[];
+  experience: ResumeExperienceEntry[];
+  projects: ResumeProject[];
+  education: ResumeEducation[];
+  certifications: string[];
+  section_order: string[];
+  incomplete_sections: string[];
+  extraction?: { experience_years?: number | null; sections_found?: string[] };
+}
+export interface ResumeSuggestion {
+  id: string;
+  kind: 'reorder_bullets' | 'draft_summary' | 'add_content_prompt' | 'quantify_prompt' | 'section_completion' | string;
+  section: string;
+  field_path?: string;
+  entry_title?: string;
+  skill?: string;
+  original?: unknown;
+  proposed?: unknown;
+  rationale: string;
+}
+export interface ResumeDocumentMeta {
+  id: number;
+  filename: string;
+  template: string;
+  source_screening_id: number | null;
+  document: ResumeDocument;
+  has_pdf: boolean;
+  created_at?: string | null;
+  expires_at?: string | null;
+}
+
+export const resumeApi = {
+  parse: async (file: File): Promise<ResumeDocument> => {
+    await anonSession.ensure();
+    const fd = new FormData();
+    fd.append('file', file);
+    const { data } = await api.post<{ document: ResumeDocument }>('/public/resume/parse', fd, { timeout: 90000 });
+    return data.document;
+  },
+  suggestions: async (document: ResumeDocument, analysis?: Record<string, unknown> | null): Promise<ResumeSuggestion[]> => {
+    await anonSession.ensure();
+    const { data } = await api.post<{ suggestions: ResumeSuggestion[] }>(
+      '/public/resume/suggestions', { document, analysis: analysis ?? null });
+    return data.suggestions;
+  },
+  render: async (document: ResumeDocument, template: string, sourceScreeningId?: number | null): Promise<ResumeDocumentMeta> => {
+    await anonSession.ensure();
+    const { data } = await api.post<ResumeDocumentMeta>('/public/resume/documents',
+      { document, template, source_screening_id: sourceScreeningId ?? null }, { timeout: 60000 });
+    return data;
+  },
+  list: async (): Promise<ResumeDocumentMeta[]> => {
+    await anonSession.ensure();
+    const { data } = await api.get<{ documents: ResumeDocumentMeta[] }>('/public/resume/documents');
+    return data.documents;
+  },
+  get: async (id: number): Promise<ResumeDocumentMeta> => {
+    await anonSession.ensure();
+    const { data } = await api.get<ResumeDocumentMeta>(`/public/resume/documents/${id}`);
+    return data;
+  },
+  // PDFs require the X-Anon-Session header — fetch as blob, then the
+  // caller turns it into an object URL for preview/download.
+  downloadBlob: async (id: number): Promise<Blob> => {
+    await anonSession.ensure();
+    const { data } = await api.get<Blob>(`/public/resume/documents/${id}/download`,
+      { responseType: 'blob' });
+    return data;
+  },
+  remove: async (id: number): Promise<void> => {
+    await anonSession.ensure();
+    await api.delete(`/public/resume/documents/${id}`);
+  },
+};
+
 // ---------- learning consent (optional) ----------
 export interface ConsentPurposeInfo { status?: string; consent_version?: string }
 export interface ConsentState {

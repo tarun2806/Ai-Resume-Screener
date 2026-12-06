@@ -120,6 +120,45 @@ def test_extract_min_years():
     assert extract_min_years("no requirement here") is None
 
 
+# ---------- match categories & skill/evidence consistency ----------
+
+def test_match_verdict_bands():
+    from app.services.analysis import match_verdict
+    assert match_verdict(100) == "High Match"
+    assert match_verdict(85) == "High Match"
+    assert match_verdict(84.9) == "Good Match"
+    assert match_verdict(70) == "Good Match"
+    assert match_verdict(69.9) == "Partial Match"
+    assert match_verdict(50) == "Partial Match"
+    assert match_verdict(49.9) == "Low Match"
+    assert match_verdict(0) == "Low Match"
+
+
+def test_verdict_is_score_band_not_subjective_label():
+    out = run_analysis(SAMPLE_RESUME, SAMPLE_JD)
+    s = out["overall_score"]
+    expected = ("High Match" if s >= 85 else "Good Match" if s >= 70
+                else "Partial Match" if s >= 50 else "Low Match")
+    assert out["verdict"] == expected
+    for banned in ("Excellent", "Strong Growth", "Foundational", "Needs Improvement"):
+        assert banned not in out["verdict"]
+
+
+def test_matched_missing_and_evidence_are_consistent():
+    out = run_analysis(SAMPLE_RESUME, SAMPLE_JD)
+    matched, missing = set(out["matched_skills"]), set(out["missing_skills"])
+    # A skill cannot be both matched and missing.
+    assert not (matched & missing)
+    # Every skill with evidence must be a matched required skill —
+    # evidence must never contradict the matched/missing split.
+    evidence_skills = {e["skill"] for e in out["evidence"] if e.get("snippet")}
+    assert evidence_skills <= matched
+    # If the resume clearly covers JD skills, matched must not be empty
+    # while evidence shows those same skills (the recruiter-demo bug class).
+    if evidence_skills:
+        assert matched
+
+
 # ---------- upload validation ----------
 
 def test_validate_pdf_magic():

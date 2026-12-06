@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Sparkles, ArrowRight, Github, FileText, ShieldCheck, BrainCircuit,
   Eye, AlertTriangle, Lock, Clock, Trash2, HeartHandshake, ListChecks,
@@ -5,6 +6,7 @@ import {
 } from 'lucide-react';
 import PublicScreening from './PublicScreening';
 import RecruiterDemo from './RecruiterDemo';
+import ResumeBuilder, { type BuilderSeed } from './ResumeBuilder';
 
 const GITHUB_URL = 'https://github.com/tarun2806/Ai-Resume-Screener';
 
@@ -49,11 +51,17 @@ const STEPS = [
 ];
 
 export default function LandingPage() {
+  const [builderSeed, setBuilderSeed] = useState<BuilderSeed | null>(null);
   return (
     <div className="space-y-20">
       {/* ============ HERO ============ */}
       <section id="home" aria-labelledby="hero-heading" className="relative pt-6 pb-4">
         <div className="max-w-3xl mx-auto text-center space-y-6">
+          <img
+            src="/ai-screenx-icon.png"
+            alt="AI ScreenX logo"
+            className="w-28 h-28 sm:w-32 sm:h-32 mx-auto rounded-full object-cover shadow-2xl shadow-cyan-500/20 ring-1 ring-white/10"
+          />
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[11px] font-bold text-cyan-300 tracking-wide">
             <Sparkles className="w-3 h-3" /> OPEN SOURCE · EXPLAINABLE AI SCREENING
           </div>
@@ -64,9 +72,9 @@ export default function LandingPage() {
             </span>
           </h1>
           <p className="text-base sm:text-lg text-slate-400 leading-relaxed max-w-2xl mx-auto">
-            AI ScreenX is a free, open-source applicant tracking toolkit. Upload a
-            resume, paste a job description, and get a transparent match score —
-            with the skills, evidence, and reasoning shown, not hidden.
+            AI ScreenX is a free, open-source AI resume screening platform.
+            Upload a resume, provide a job description, and get a transparent
+            compatibility analysis — with the skills, evidence, and reasoning shown, not hidden.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <a
@@ -76,10 +84,10 @@ export default function LandingPage() {
               Start Screening <ArrowRight className="w-4 h-4" />
             </a>
             <a
-              href="#recruiter-demo"
+              href="#recruiter-screening"
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-sm font-bold text-slate-200 hover:bg-white/10 transition-colors"
             >
-              <Eye className="w-4 h-4 text-violet-400" /> Explore Recruiter Demo
+              <Eye className="w-4 h-4 text-violet-400" /> Explore Recruiter Screening
             </a>
             <a
               href={GITHUB_URL}
@@ -101,7 +109,7 @@ export default function LandingPage() {
         <SectionHeading
           kicker="What it does"
           title="Everything a modern screening workflow needs"
-          subtitle="Built as a real, self-hostable ATS — the public tools below run the same scoring engine as the full product."
+          subtitle="Built on a real, self-hostable screening engine — the public tools below run the same explainable scoring used for recruiter workflows."
         />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 stagger">
           <FeatureCard icon={FileText} title="Resume parsing" body="Extracts contact info, skills, experience, and education from PDF and DOCX resumes using a deterministic parser with a canonical skill vocabulary." />
@@ -179,18 +187,34 @@ export default function LandingPage() {
       <section id="screening" aria-label="Resume screening" className="space-y-6">
         <SectionHeading
           kicker="Try it now"
-          title="Screen your resume"
-          subtitle="Runs the real engine — same code path as the full ATS. Supported formats: PDF and DOCX up to 5 MB."
+          title="Resume–Job Match Analysis"
+          subtitle="Runs the real engine. Supported formats: PDF and DOCX up to 5 MB."
         />
-        <PublicScreening />
+        <PublicScreening
+          onImprove={(file, analysis, screeningId) =>
+            setBuilderSeed({ file, analysis, screeningId, nonce: Date.now() })}
+        />
       </section>
 
-      {/* ============ RECRUITER DEMO ============ */}
-      <section id="recruiter-demo" aria-label="Recruiter demo" className="space-y-6">
+      {/* ============ RESUME IMPROVEMENT ============ */}
+      <section aria-label="Resume improvement and PDF export" className="space-y-6">
+        <SectionHeading
+          kicker="Improve your resume"
+          title="Edit, review suggestions, export a polished PDF"
+          subtitle="Every change is reviewable. The engine reorganizes and rewords only what it verified in your resume — it never invents experience, dates, or credentials."
+        />
+        <ResumeBuilder
+          seed={builderSeed}
+          onSeedConsumed={() => setBuilderSeed(null)}
+        />
+      </section>
+
+      {/* ============ RECRUITER SCREENING ============ */}
+      <section id="recruiter-screening" aria-label="Recruiter screening" className="space-y-6">
         <SectionHeading
           kicker="For recruiters"
-          title="See the recruiter workspace"
-          subtitle="A read-only tour of the full ATS dashboard using clearly labeled synthetic data."
+          title="Recruiter Screening"
+          subtitle="Explore how AI ScreenX evaluates candidate resumes against job requirements, compares match scores and supports informed shortlisting decisions."
         />
         <RecruiterDemo />
       </section>
@@ -199,11 +223,11 @@ export default function LandingPage() {
       <section id="about" aria-label="About AI ScreenX" className="space-y-6">
         <SectionHeading
           kicker="About"
-          title="An open-source ATS you can actually audit"
+          title="An open-source screening platform you can actually audit"
         />
         <div className="glass-panel p-6 sm:p-8 space-y-4 max-w-3xl">
           <p className="text-sm text-slate-300 leading-relaxed">
-            AI ScreenX is an open-source applicant tracking system built around one
+            AI ScreenX is an open-source resume screening platform built around one
             principle: <strong className="text-white">screening should be explainable</strong>.
             Every match score decomposes into inspectable components — skill overlap,
             semantic similarity, experience fit, education fit, and preferred skills —

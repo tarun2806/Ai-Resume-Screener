@@ -70,6 +70,18 @@ def extract_required_degree(jd_text: str) -> Optional[str]:
     return "bachelor"
 
 
+def match_verdict(score: float) -> str:
+    """Display category for a match score. These are screening labels,
+    never hiring decisions or predictions of candidate success."""
+    if score >= 85:
+        return "High Match"
+    if score >= 70:
+        return "Good Match"
+    if score >= 50:
+        return "Partial Match"
+    return "Low Match"
+
+
 def _evidence_for_skill(skill: str, raw_text: str) -> Optional[str]:
     """Return the first resume line/snippet evidencing a canonical skill."""
     aliases = CANONICAL_TO_ALIASES.get(skill) or [skill]
@@ -130,26 +142,22 @@ def run_analysis(resume_text: str, jd_text: str) -> Dict[str, Any]:
     )
 
     score = match_result["final_score"]
-    if score >= 85:
-        verdict = "Excellent Match"
-    elif score >= 70:
-        verdict = "Strong Growth Potential"
-    elif score >= 50:
-        verdict = "Good Foundational Match"
-    else:
-        verdict = "Needs Improvement"
+    verdict = match_verdict(score)
 
-    if score >= 75:
+    if score >= 70:
         explanation = (
-            "Your skills are well-aligned with the core requirements of this role."
+            "This resume shows strong alignment with the core requirements "
+            "of the job description."
         )
     elif score >= 50:
         explanation = (
-            "You have a solid base, but some key technical gaps were identified."
+            "This resume covers part of the job requirements. The breakdown "
+            "below shows which areas matched and which need attention."
         )
     else:
         explanation = (
-            "Major skill gaps detected. Consider following the AI suggestions below."
+            "Several job requirements were not identified in this resume. "
+            "The breakdown below shows the specific gaps to review."
         )
 
     fe_suggestions = [

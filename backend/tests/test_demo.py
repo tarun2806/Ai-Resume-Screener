@@ -63,6 +63,24 @@ def test_demo_candidate_detail_has_real_match_result():
     assert abs(sum(weights.values()) - 1.0) < 0.01
 
 
+def test_demo_top_candidate_skills_match_evidence():
+    """Regression: the recruiter UI renders matched/missing chips from
+    match_result — they must agree with the evidence snippets, never both
+    render 'none detected' while evidence lists real skills."""
+    r = client.get(
+        "/api/v1/public/demo/jobs/senior-backend-engineer/candidates/alex-rivera")
+    assert r.status_code == 200
+    m = r.json()["match_result"]
+    evidence_skills = {e["skill"] for e in m.get("evidence", []) if e.get("snippet")}
+    matched, missing = set(m["matched_skills"]), set(m["missing_skills"])
+    assert not (matched & missing)
+    assert evidence_skills <= matched
+    if evidence_skills:
+        assert matched, "evidence lists skills but matched_skills is empty"
+    # Verdict must be one of the display bands, never a subjective label.
+    assert m["verdict"] in ("High Match", "Good Match", "Partial Match", "Low Match")
+
+
 def test_demo_analytics_shape():
     r = client.get("/api/v1/public/demo/analytics")
     assert r.status_code == 200

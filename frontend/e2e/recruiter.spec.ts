@@ -57,15 +57,21 @@ test.describe('Recruiter intelligence workflow', () => {
     await expect(page.getByText('Resume evidence')).toBeVisible();
   });
 
-  test('public visitors see landing page with no auth entry points', async ({ page }) => {
+  test('public visitors see landing page; auth is optional', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('explainable AI').first()).toBeVisible();
-    // Auth UI is intentionally not exposed on the public surface
+    // Screening works without auth; sign-in is an optional affordance only
     await expect(page.getByPlaceholder('Email address')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /sign in|sign up|create account/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /create account|sign up/i })).toHaveCount(0);
+    // The auth form itself is reachable and functional
+    await page.getByRole('button', { name: 'Sign in', exact: true }).first().click();
+    await expect(page.getByPlaceholder('Email address')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Create account' })).toHaveCount(0);
+    await page.getByRole('button', { name: /Need an account\? Register/i }).click();
+    await expect(page.getByRole('button', { name: 'Create account' })).toBeVisible();
   });
 
-  test('upload controls hidden when uploads are disabled (demo mode)', async ({ page }) => {
+  test('upload controls hidden when uploads are disabled', async ({ page }) => {
     // Simulate the public-demo backend config
     await page.route('**/api/v1/config', (route) =>
       route.fulfill({
@@ -89,7 +95,7 @@ test.describe('Recruiter intelligence workflow', () => {
     await expect(page.getByText('Jobs').first()).toBeVisible({ timeout: 15_000 });
     await page.getByText('E2E NoUpload Role').first().click();
 
-    await expect(page.getByText('Uploads disabled — demo data only')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Uploads disabled in this environment')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('sync-upload')).toHaveCount(0);
     await expect(page.getByTestId('async-upload')).toHaveCount(0);
     await expect(page.getByText('Upload Resumes')).toHaveCount(0);

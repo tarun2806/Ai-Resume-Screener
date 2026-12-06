@@ -147,7 +147,7 @@ function JobCard({ job, onApply, uploadsEnabled }: { job: Job; onApply: (id: num
         </label>
       ) : (
         <span className="inline-flex px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-amber-400/80 border border-amber-500/20 rounded-lg">
-          Applications closed — demo mode
+          Applications are currently unavailable
         </span>
       )}
     </div>

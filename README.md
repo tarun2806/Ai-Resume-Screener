@@ -1,8 +1,9 @@
 # AI ScreenX
 
-**AI ScreenX** is an open-source applicant tracking system (ATS) with a public,
-no-signup resume screening tool, a read-only synthetic recruiter demo, and a
-full multi-tenant recruiter workspace. Every match score is explainable:
+**AI ScreenX** is an open-source AI resume screening and job-description
+matching platform with a public, no-signup screening tool, a read-only
+recruiter screening preview using sample data, and an authenticated
+multi-tenant workspace. Every match score is explainable:
 scores decompose into inspectable weighted components backed by evidence
 extracted from the actual documents.
 
@@ -26,12 +27,13 @@ extracted from the actual documents.
   or filenames) for `resume_parsing` and `job_matching` purposes. Declining
   has zero effect on results; withdrawal removes contributions from future
   datasets.
-- **Read-only recruiter demo** — synthetic jobs and AI-screened candidates
-  scored live by the real engine. GET-only by construction; no write routes.
+- **Recruiter screening preview** — sample job descriptions and
+  AI-screened candidates scored live by the real engine. GET-only by
+  construction; no write routes.
 - **Automatic retention** — a worker sweeps expired/revoked anonymous sessions
   (DB rows + stored files) on an interval; admins can trigger a manual purge.
 
-### Authenticated ATS (recruiter / candidate / admin)
+### Authenticated workspace (recruiter / candidate / admin)
 
 - JWT auth (PBKDF2 password hashing), role-based access, multi-tenant
   organizations with membership checks.
@@ -235,7 +237,7 @@ Verify each item against the *deployed* environment before enabling
       opportunistically on session creation when no worker is active.
 - [ ] `GET /health` → `{"status":"ok"}` with `database: ok`.
 - [ ] Anonymous screening E2E on the live URL: upload → score → delete →
-      404; cross-session isolation; demo read-only; consent decline/grant/
+      404; cross-session isolation; preview read-only; consent decline/grant/
       withdraw.
 - [ ] `pip-audit` CI green on the locked dependencies.
 
@@ -261,7 +263,7 @@ markers so "deleted" resumes actually disappear.
 | `GET/DELETE /api/v1/public/screenings[/{id}]` | anon token | own session only (404 cross-session) |
 | `POST /api/v1/public/sessions/revoke` | anon token | delete all session data |
 | `GET/POST /api/v1/public/consents`, `GET/DELETE /api/v1/public/contributions` | anon token | learning consent lifecycle |
-| `GET /api/v1/public/demo/*` | — | read-only synthetic demo (GET only) |
+| `GET /api/v1/public/demo/*` | — | read-only sample screening data (GET only) |
 | `POST /api/v1/auth/register|login`, `GET /auth/me` | —/JWT | accounts |
 | `/api/v1/ats/*` | JWT + roles | jobs, candidates, uploads, analytics, export |
 | `/api/v1/ats/admin/*` | admin JWT | users, orgs, learning dataset, maintenance |
@@ -303,7 +305,7 @@ cd backend && python -m eval.run_eval  # matching/parsing benchmark report
 ```
 
 E2E specs live in `frontend/e2e/`; they cover the public landing, visitor
-journey scenarios (isolation, deletion, demo restrictions, consent), and
+journey scenarios (isolation, deletion, preview restrictions, consent), and
 authenticated recruiter/org workflows. Authenticated e2e injects JWTs via
 `localStorage` because the public UI intentionally exposes no login.
 

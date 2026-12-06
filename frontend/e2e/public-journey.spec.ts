@@ -21,7 +21,7 @@ test.describe('Visitor journey scenarios', () => {
     await page.goto('/');
     await page.locator('#resume-file').setInputFiles(resumePath);
     await page.locator('#job-description').fill(TEST_JD);
-    await page.getByRole('button', { name: /Screen my resume/i }).click();
+    await page.getByRole('button', { name: /Analyse My Resume/i }).click();
     await expect(page.locator('#screening').getByText('Compatibility score')).toBeVisible({ timeout: 90_000 });
     await expect(page.locator('#screening').getByText(/\d+%/).first()).toBeVisible();
     // Full results surface: breakdown, matched/missing, evidence or suggestions

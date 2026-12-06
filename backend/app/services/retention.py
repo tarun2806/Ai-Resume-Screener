@@ -15,7 +15,8 @@ import time
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.db import AnonymousSession, AuditEvent, PublicScreening, SessionLocal, utcnow
+from app.db import (AnonymousSession, AuditEvent, PublicResumeDocument,
+                    PublicScreening, SessionLocal, utcnow)
 from app.services import learning
 from app.services.storage import delete_with_retry
 
@@ -50,6 +51,14 @@ def purge_expired_anonymous(db: Session | None = None,
                     if not delete_with_retry(row.resume_storage_key):
                         stats["storage_failures"] += 1
             stats["screenings_deleted"] += len(rows)
+            docs = db.query(PublicResumeDocument).filter(
+                PublicResumeDocument.session_id == sess.id).all()
+            for doc in docs:
+                if doc.storage_key:
+                    if not delete_with_retry(doc.storage_key):
+                        stats["storage_failures"] += 1
+            stats["resume_documents_deleted"] = stats.get(
+                "resume_documents_deleted", 0) + len(docs)
             # Remove consent/contribution records too (FK safety + privacy).
             learning.purge_session_learning(db, sess.id)
             db.delete(sess)  # cascade removes public_screenings rows
